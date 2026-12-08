@@ -50,7 +50,8 @@ BUILD = "v18 turntrim"
 #
 #    [x] 1. SELFTEST           - DONE, drive/turn/lift all work.
 #    [~] 2. TRACK_WIDTH        - trimmed to 11.86, re-check the turn.
-#    [x] 3. SCORE_LIFT_DEG     - measured 270, raised to 350 at the field.
+#    [ ] 3. SCORE_LIFT_DEG     - RE-MEASURE. 350 was set with green lift
+#                                cartridges; the lift is on blue now.
 #    [ ] 4. CLAW_REACH_IN      - never measured. Bumper hits goal.
 #    [ ] 5. TOGGLE_SPIN_DIR    - unknown which way rolls it right.
 #    [x] 6. DRIVE_GEAR_RATIO   - DONE, measured 2.137.
@@ -260,8 +261,10 @@ right_motor_a = Motor(Ports.PORT13, GearSetting.RATIO_18_1, False)
 right_motor_b = Motor(Ports.PORT14, GearSetting.RATIO_18_1, False)
 right_drive = MotorGroup(right_motor_a, right_motor_b)
 
-lift_left = Motor(Ports.PORT10, GearSetting.RATIO_18_1, False)
-lift_right = Motor(Ports.PORT9, GearSetting.RATIO_18_1, True)
+# Blue 600 rpm cartridges. Must match the real motors, and
+# LIFT_CARTRIDGE in driver_control.py and competition.py.
+lift_left = Motor(Ports.PORT10, GearSetting.RATIO_6_1, False)
+lift_right = Motor(Ports.PORT9, GearSetting.RATIO_6_1, True)
 lift = MotorGroup(lift_left, lift_right)
 
 # The Toggle disc is chain driven off the SAME motor as the intake,

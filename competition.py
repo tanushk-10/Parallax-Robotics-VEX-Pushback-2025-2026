@@ -26,7 +26,9 @@ right_motor_a = Motor(Ports.PORT13, GearSetting.RATIO_18_1, False)
 right_motor_b = Motor(Ports.PORT14, GearSetting.RATIO_18_1, False)
 right_drive = MotorGroup(right_motor_a, right_motor_b)
 
-LIFT_CARTRIDGE = GearSetting.RATIO_18_1
+# Blue 600 rpm cartridges. Must match the real motors, and must be
+# the same in driver_control.py and auton.py.
+LIFT_CARTRIDGE = GearSetting.RATIO_6_1
 LIFT_LEFT_PORT = 10
 LIFT_RIGHT_PORT = 9
 
@@ -126,6 +128,8 @@ TOGGLE_SPIN_MS = 1200
 TOGGLE_SPIN_PCT = 100
 TOGGLE_SPIN_DIR = REVERSE
 
+# RE-MEASURE: 350 was set with green lift cartridges. With blue the
+# lift reads different degrees for the same height.
 SCORE_LIFT_DEG = 350.0
 LIFT_VOLTS = 12.0
 LIFT_DOWN_PCT = 35
