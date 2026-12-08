@@ -206,6 +206,8 @@ TOGGLE_SPIN_MS = 1200
 TOGGLE_SPIN_PCT = 100       # FIXED: was 60, you asked for stronger
 # <<<<< FIX ME 5: nobody has checked which way rolls the Toggle to
 #       our colour. Wrong way -> change to FORWARD.
+#       Check it AGAIN once the PORT15 toggle mech is built: auton
+#       switches to that motor, which may need the other direction.
 TOGGLE_SPIN_DIR = REVERSE
 
 
@@ -267,9 +269,15 @@ lift_left = Motor(Ports.PORT10, GearSetting.RATIO_6_1, False)
 lift_right = Motor(Ports.PORT9, GearSetting.RATIO_6_1, True)
 lift = MotorGroup(lift_left, lift_right)
 
-# The Toggle disc is chain driven off the SAME motor as the intake,
-# so this one motor turns both.
+# Until the toggle mech is built, the Toggle disc is chain driven
+# off the SAME motor as the intake, so this one motor turns both.
 intake_conveyor = Motor(Ports.PORT8, GearSetting.RATIO_18_1, False)
+
+# Toggle mech on PORT15. NOT BUILT YET. spin_toggle() uses it as
+# soon as it is plugged in, and the intake until then. When it is
+# built, check the cartridge (green assumed) and the reverse flag.
+# Keep it the same in driver_control.py and competition.py.
+toggle_motor = Motor(Ports.PORT15, GearSetting.RATIO_18_1, False)
 
 claw_pivot = DigitalOut(brain.three_wire_port.a)   # wrist, up / down
 claw_grab = DigitalOut(brain.three_wire_port.b)    # fingers, grip / release
@@ -717,22 +725,28 @@ def lift_to(target_deg):
 def spin_toggle():
     # Roll the Toggle to our colour, then stop and drive away - it
     # only counts once nothing is touching it <SC4>.
-    if not intake_conveyor.installed():
-        status("NO INTAKE MOTOR p8")
+    # Uses the toggle mech on PORT15 when it is plugged in, and the
+    # intake until it is built.
+    if toggle_motor.installed():
+        spinner = toggle_motor
+    elif intake_conveyor.installed():
+        spinner = intake_conveyor
+    else:
+        status("NO TOGGLE p15 / INTAKE p8")
         wait(700, MSEC)
         return
 
-    intake_conveyor.set_stopping(COAST)
-    intake_conveyor.set_max_torque(100, PERCENT)
-    intake_conveyor.spin(TOGGLE_SPIN_DIR, TOGGLE_SPIN_PCT, PERCENT)
+    spinner.set_stopping(COAST)
+    spinner.set_max_torque(100, PERCENT)
+    spinner.spin(TOGGLE_SPIN_DIR, TOGGLE_SPIN_PCT, PERCENT)
 
     waited = 0
     while waited < TOGGLE_SPIN_MS and not out_of_time():
         wait(20, MSEC)
         waited += 20
 
-    intake_conveyor.stop()
-    intake_conveyor.set_stopping(HOLD)
+    spinner.stop()
+    spinner.set_stopping(HOLD)
 
 
 # ============================================================
@@ -905,6 +919,20 @@ def selftest():
     intake_conveyor.spin(FORWARD, 100, PERCENT)
     pause(1500)
     intake_conveyor.stop()
+
+    if toggle_motor.installed():
+        pause(500)
+        step("toggle mech FWD")
+        toggle_motor.set_max_torque(100, PERCENT)
+        toggle_motor.spin(FORWARD, 100, PERCENT)
+        pause(1500)
+        toggle_motor.stop()
+        pause(500)
+
+        step("toggle mech REV")
+        toggle_motor.spin(REVERSE, 100, PERCENT)
+        pause(1500)
+        toggle_motor.stop()
 
     left_drive.stop()
     right_drive.stop()

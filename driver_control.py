@@ -6,6 +6,8 @@
 #  Lift (DR4B): TWO motors, PORT10 left + PORT9 right (reversed)
 #               blue cartridge (600 rpm), mirrored gear train
 #  Intake     : PORT8, one motor drives intake + conveyor
+#  Toggle mech: PORT15, one motor that spins the Toggle disc
+#               (not built yet - the code runs fine without it)
 #  Claw       : two pneumatic pistons, two separate jobs
 #               port A = wrist, pivots the claw up and down
 #               port B = fingers, grab and release the pin
@@ -17,6 +19,8 @@
 #    L2 - lift down
 #    R1 - intake + conveyor in
 #    R2 - intake + conveyor out
+#    RIGHT arrow - toggle mech forward (hold)
+#    LEFT arrow  - toggle mech reverse (hold)
 #    A  - claw fingers grab / release (toggle)
 #    Y  - claw wrist pivot up / down (toggle)
 #    B + DOWN - re-home the lift
@@ -65,6 +69,15 @@ lift = MotorGroup(lift_left, lift_right)
 # One motor on PORT8, green cartridge, not reversed.
 intake_conveyor = Motor(Ports.PORT8, GearSetting.RATIO_18_1, False)
 
+# toggle mech
+# One motor on PORT15 that spins the Toggle disc. NOT BUILT YET:
+# with nothing on PORT15 the arrows just do nothing, so this is
+# safe to run today. When it is built, check two things here:
+#   - the cartridge (green assumed; change RATIO_18_1 to match)
+#   - the reverse flag, so RIGHT arrow spins it the way you want
+# Keep this line the same in auton.py and competition.py.
+toggle_motor = Motor(Ports.PORT15, GearSetting.RATIO_18_1, False)
+
 # claw (pneumatic)
 # Two pistons doing two completely different jobs, so they get
 # two separate buttons. Never wire these together.
@@ -89,6 +102,9 @@ DEADBAND  = 5       # ignore joystick noise below this percent
 
 # ---- Intake ----
 MECH_SPEED = 100        # R1 in / R2 out
+
+# ---- Toggle mech ----
+TOGGLE_SPEED = 100      # RIGHT / LEFT arrows
 
 # ---- Claw ----
 # Where both pistons sit when the program boots. We want a
@@ -636,6 +652,23 @@ def intake_control():
 
 
 # ============================================================
+#  TOGGLE MECH CONTROL  -- called every loop
+#
+#  RIGHT arrow = spin forward, LEFT arrow = spin reverse.
+#  Hold to spin, release stops (HOLD, set in user_control).
+#  If it spins the wrong way for RIGHT, flip the reverse flag on
+#  toggle_motor at the top, not the buttons.
+# ============================================================
+def toggle_control():
+    if controller.buttonRight.pressing():
+        toggle_motor.spin(FORWARD, TOGGLE_SPEED, PERCENT)
+    elif controller.buttonLeft.pressing():
+        toggle_motor.spin(REVERSE, TOGGLE_SPEED, PERCENT)
+    else:
+        toggle_motor.stop()
+
+
+# ============================================================
 #  CLAW CONTROL  -- called every loop
 #
 #  Y = wrist up/down (port A). A = fingers open/closed (port B).
@@ -728,6 +761,8 @@ def user_control():
     right_drive.set_max_torque(100, PERCENT)
     intake_conveyor.set_stopping(HOLD)
     intake_conveyor.stop()
+    toggle_motor.set_stopping(HOLD)
+    toggle_motor.stop()
     # Re-send both pistons at the start of driver control. The
     # auton period may have left them anywhere, and this also
     # puts the current state back on the controller screen.
@@ -738,6 +773,7 @@ def user_control():
         drive_control()
         lift_control()
         intake_control()
+        toggle_control()
         claw_control()
         wait(20, MSEC)   # MUST stay inside the loop
 
