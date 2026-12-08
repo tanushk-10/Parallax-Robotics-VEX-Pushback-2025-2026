@@ -2,7 +2,8 @@
 #  FINAL DRIVER CONTROL - MAIN FILE
 #  VEXcode V5 (Python)
 #
-#  Drivetrain : PORT11/12 left, PORT13/14 right
+#  Drivetrain : PORT11 back left,  PORT12 front left
+#               PORT13 back right, PORT14 front right
 #  Lift (DR4B): TWO motors, PORT10 left + PORT9 right (reversed)
 #               blue cartridge (600 rpm), mirrored gear train
 #  Intake     : PORT8, one motor drives intake + conveyor
@@ -33,13 +34,23 @@ brain = Brain()
 controller = Controller()
 
 # drive train motors
-left_motor_a = Motor(Ports.PORT11, GearSetting.RATIO_18_1, True)
-left_motor_b = Motor(Ports.PORT12, GearSetting.RATIO_18_1, True)
+# Both motors on a side always get the same command, so which
+# one is front or back does not matter to the code.
+# Do NOT flip these reverse flags to fix forward/backward: that
+# also flips the turning. Use REVERSE_FORWARD below instead.
+left_motor_a = Motor(Ports.PORT11, GearSetting.RATIO_18_1, True)    # back left
+left_motor_b = Motor(Ports.PORT12, GearSetting.RATIO_18_1, True)    # front left
 left_drive = MotorGroup(left_motor_a, left_motor_b)
 
-right_motor_a = Motor(Ports.PORT13, GearSetting.RATIO_18_1, False)
-right_motor_b = Motor(Ports.PORT14, GearSetting.RATIO_18_1, False)
+right_motor_a = Motor(Ports.PORT13, GearSetting.RATIO_18_1, False)  # back right
+right_motor_b = Motor(Ports.PORT14, GearSetting.RATIO_18_1, False)  # front right
 right_drive = MotorGroup(right_motor_a, right_motor_b)
+
+# True = swap which way is forward and backward, and nothing else.
+# Turning is not touched. It is True because pushing the stick
+# forward drove the robot backward. Keep it the same in auton.py
+# and competition.py.
+REVERSE_FORWARD = True
 
 # lift motors
 # LIFT_CARTRIDGE must match the cartridge that is really inside
@@ -729,6 +740,10 @@ def claw_control():
 def drive_control():
     throttle = controller.axis3.position()
     steering = controller.axis1.position()
+
+    # forward/backward only - steering is left alone
+    if REVERSE_FORWARD:
+        throttle = -throttle
 
     # deadband
     if abs(throttle) < DEADBAND:
