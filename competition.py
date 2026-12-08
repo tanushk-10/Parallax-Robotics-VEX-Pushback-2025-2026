@@ -82,7 +82,10 @@ UP_VOLTS = 12.0
 DOWN_PCT = 40
 SLEW_VOLTS_PER_LOOP = 3.0
 
-HOLD_SPEED_PCT = 100
+# Caps how fast the idle hold may move the arm back to where it
+# was let go. At 100 it yanked the arm back at full speed after a
+# release, which looks like the lift moving on its own.
+HOLD_SPEED_PCT = 25
 CALIBRATING = False
 
 THERMAL_GUARD = False
@@ -636,7 +639,9 @@ def lift_control():
     elif thermal_lock:
         mode = "COOL"
 
-    elif CALIBRATING or on_stop:
+    # Always hold when idle, even on the bottom stop. BRAKE there
+    # did not hold a position, so the bands could lift the arm.
+    elif CALIBRATING:
         mode = "REST"
 
     else:
@@ -1374,7 +1379,14 @@ def autonomous():
 
 def driver_control():
     lift_check()
-    ensure_homed()
+
+    # No automatic homing here: it moved the lift with nobody
+    # touching the controller. Auton homes it in a match; if auton
+    # did not run, call wherever the lift is right now zero.
+    # B + DOWN homes properly.
+    if not is_homed:
+        lift_left.set_position(0, DEGREES)
+        lift_right.set_position(0, DEGREES)
 
     left_drive.set_stopping(BRAKE)
     right_drive.set_stopping(BRAKE)

@@ -149,15 +149,19 @@ DOWN_PCT = 40                 # gravity helps; don't slam the bottom
 SLEW_VOLTS_PER_LOOP = 3.0     # 0 -> 12 V in 80 ms, softens the spike
 
 # ---- Lift: position hold ----
-# Whenever no button is pressed, each motor servos to the exact
-# position it was released at, using the motor's own position
-# controller with full current available. The only time the lift
-# is NOT held is when the code knows it is sitting on its bottom
-# stop (just homed, or it just ran down into the stop).
-# The previous version only held above 15 degrees and used BRAKE
-# below that and after every stall. At 1:1 BRAKE is close to
-# free-fall -- that was the "goes up a little, then slams down".
-HOLD_SPEED_PCT = 100          # speed allowed while correcting sag
+# Whenever no button is pressed, each motor holds the position it
+# was released at, using the motor's own position controller with
+# full current available. That includes sitting on the bottom
+# stop: it used to switch to BRAKE there, and BRAKE does not hold
+# a position, so the bands could lift the arm on their own.
+# At 1:1 BRAKE is close to free-fall -- that was also the old
+# "goes up a little, then slams down".
+# HOLD_SPEED_PCT caps how fast the hold may move the arm back to
+# where it was let go. It was 100, so after releasing L1 the arm
+# coasted on and the hold then yanked it back at full speed - a
+# lift that moves with no button pressed. Holding still needs
+# almost no speed; 25 keeps any correction slow.
+HOLD_SPEED_PCT = 25           # speed allowed while correcting sag
 # True = hold switched off so the arm can be moved by hand while
 # measuring LIFT_MAX_DEG. The arm will NOT stay up. Bench only.
 CALIBRATING = False
@@ -378,9 +382,9 @@ def lift_diagnostic():
 
 def ensure_homed():
     # Homes only once per power cycle. Called at the start of
-    # BOTH autonomous and driver control, because on a real
-    # field the robot is disabled until a period begins --
-    # motors commanded before that would go nowhere.
+    # autonomous only. Driver control does NOT home by itself any
+    # more: homing drives the lift down with nobody touching the
+    # controller. In driver control, hold B + DOWN to home.
     if not is_homed:
         lift_home()
 
@@ -554,10 +558,10 @@ def lift_control():
         mode = "DOWN"
     elif thermal_lock:
         mode = "COOL"          # de-energize so it can actually cool
-    elif CALIBRATING or on_stop:
-        mode = "REST"          # on the bottom stop (or bench mode)
+    elif CALIBRATING:
+        mode = "REST"          # bench mode only: arm free to move by hand
     else:
-        mode = "HOLD"          # anywhere else: never let it fall
+        mode = "HOLD"          # always hold, even on the bottom stop
 
     # --- apply ---
     if mode == "UP":
@@ -753,7 +757,12 @@ def drive_control():
 # ============================================================
 def user_control():
     lift_check()          # names a lift motor the brain cannot see
-    ensure_homed()
+    # No automatic homing here: it moved the lift with nobody
+    # touching the controller. If auton did not home it, call
+    # wherever the lift is right now zero. B + DOWN homes properly.
+    if not is_homed:
+        lift_left.set_position(0, DEGREES)
+        lift_right.set_position(0, DEGREES)
 
     left_drive.set_stopping(BRAKE)
     right_drive.set_stopping(BRAKE)
