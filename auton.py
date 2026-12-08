@@ -50,7 +50,7 @@ BUILD = "v18 turntrim"
 #
 #    [x] 1. SELFTEST           - DONE, drive/turn/lift all work.
 #    [~] 2. TRACK_WIDTH        - trimmed to 11.86, re-check the turn.
-#    [x] 3. SCORE_LIFT_DEG     - DONE, measured 270.
+#    [x] 3. SCORE_LIFT_DEG     - measured 270, raised to 350 at the field.
 #    [ ] 4. CLAW_REACH_IN      - never measured. Bumper hits goal.
 #    [ ] 5. TOGGLE_SPIN_DIR    - unknown which way rolls it right.
 #    [x] 6. DRIVE_GEAR_RATIO   - DONE, measured 2.137.
@@ -191,7 +191,8 @@ DRIVE_OFF_WALL_IN = None  # None = worked out below. A number overrides.
 # turns that are already right.
 #
 # Turn short of the goal by ~5 deg? Put 5 here. Overshoots it? -5.
-TURN_TRIM_DEG = 0.0
+# 40 is the value competition.py ran at the field on 2026-09-26.
+TURN_TRIM_DEG = 40.0
 
 OVERSHOOT_IN = 0.0      # extra on the last leg, to trim where it lands
 BACK_AWAY_IN = 6.0      # pull off the goal at the end
@@ -210,7 +211,7 @@ TOGGLE_SPIN_DIR = REVERSE
 # ---------------- LIFT ----------------
 
 HOME_LIFT_FIRST = True
-SCORE_LIFT_DEG = 270.0       # MEASURED on the robot
+SCORE_LIFT_DEG = 350.0       # field value from competition.py, 2026-09-26 (bench measured 270)
 # FIXED: the lift never rose because it used spin_to_position at 60
 # percent. It now goes up on raw volts, like driver_control.py.
 LIFT_VOLTS = 12.0       # UP runs on raw volts; this arm needs all of it
