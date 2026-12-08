@@ -18,13 +18,21 @@ last_turn = ""
 # DEVICES
 # ============================================================
 
-left_motor_a = Motor(Ports.PORT11, GearSetting.RATIO_18_1, True)
-left_motor_b = Motor(Ports.PORT12, GearSetting.RATIO_18_1, True)
+# Do NOT flip these reverse flags to fix forward/backward: that
+# also flips the turning. Use REVERSE_FORWARD below instead.
+left_motor_a = Motor(Ports.PORT11, GearSetting.RATIO_18_1, True)    # back left
+left_motor_b = Motor(Ports.PORT12, GearSetting.RATIO_18_1, True)    # front left
 left_drive = MotorGroup(left_motor_a, left_motor_b)
 
-right_motor_a = Motor(Ports.PORT13, GearSetting.RATIO_18_1, False)
-right_motor_b = Motor(Ports.PORT14, GearSetting.RATIO_18_1, False)
+right_motor_a = Motor(Ports.PORT13, GearSetting.RATIO_18_1, False)  # back right
+right_motor_b = Motor(Ports.PORT14, GearSetting.RATIO_18_1, False)  # front right
 right_drive = MotorGroup(right_motor_a, right_motor_b)
+
+# True = swap which way is forward and backward, in driver control
+# AND auton, and nothing else. Turning is not touched. True because
+# forward drove the robot backward. Keep it the same in
+# driver_control.py and auton.py.
+REVERSE_FORWARD = True
 
 # Blue 600 rpm cartridges. Must match the real motors, and must be
 # the same in driver_control.py and auton.py.
@@ -797,6 +805,10 @@ def drive_control():
     throttle = controller.axis3.position()
     steering = controller.axis1.position()
 
+    # forward/backward only - steering is left alone
+    if REVERSE_FORWARD:
+        throttle = -throttle
+
     if abs(throttle) < DEADBAND:
         throttle = 0
 
@@ -929,6 +941,10 @@ def pause(ms):
 
 
 def drive_inches(inches, speed=50, timeout_ms=None):
+    # Straight drives only. turn_degrees() is not affected.
+    if REVERSE_FORWARD:
+        inches = -inches
+
     if timeout_ms is None:
         timeout_ms = move_timeout_ms(inches, speed)
 

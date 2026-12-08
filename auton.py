@@ -255,13 +255,21 @@ AUTON_TIME_LIMIT_MS = 14500  # hard stop. Never raise past 15000.
 #  DEVICES  -  ports must match driver_control.py
 # ============================================================
 
-left_motor_a = Motor(Ports.PORT11, GearSetting.RATIO_18_1, True)
-left_motor_b = Motor(Ports.PORT12, GearSetting.RATIO_18_1, True)
+# Do NOT flip these reverse flags to fix forward/backward: that
+# also flips the turning. Use REVERSE_FORWARD below instead.
+left_motor_a = Motor(Ports.PORT11, GearSetting.RATIO_18_1, True)    # back left
+left_motor_b = Motor(Ports.PORT12, GearSetting.RATIO_18_1, True)    # front left
 left_drive = MotorGroup(left_motor_a, left_motor_b)
 
-right_motor_a = Motor(Ports.PORT13, GearSetting.RATIO_18_1, False)
-right_motor_b = Motor(Ports.PORT14, GearSetting.RATIO_18_1, False)
+right_motor_a = Motor(Ports.PORT13, GearSetting.RATIO_18_1, False)  # back right
+right_motor_b = Motor(Ports.PORT14, GearSetting.RATIO_18_1, False)  # front right
 right_drive = MotorGroup(right_motor_a, right_motor_b)
+
+# True = swap which way is forward and backward, and nothing else.
+# Turning is not touched. True because forward drove the robot
+# backward. Keep it the same in driver_control.py and
+# competition.py.
+REVERSE_FORWARD = True
 
 # Blue 600 rpm cartridges. Must match the real motors, and
 # LIFT_CARTRIDGE in driver_control.py and competition.py.
@@ -516,6 +524,9 @@ def countdown(ms):
 
 def drive_inches(inches, speed=50, timeout_ms=None):
     # Positive forward, negative backward.
+    # Straight drives only. turn_degrees() is not affected.
+    if REVERSE_FORWARD:
+        inches = -inches
     if timeout_ms is None:
         timeout_ms = move_timeout_ms(inches, speed)
     dpi = motor_deg_per_inch()
@@ -990,6 +1001,8 @@ def measure_mode():
         r = right_drive.position(DEGREES)
         ratio = ((l + r) / 2.0) * WHEEL_CIRCUMFERENCE / (
             MEASURE_DISTANCE_IN * 360.0)
+        if REVERSE_FORWARD:
+            ratio = -ratio      # pushing forward should still read +
 
         brain.screen.set_cursor(1, 1)
         brain.screen.print("MEASURE: push robot fwd      ")
@@ -1027,6 +1040,8 @@ def user_control():
     while True:
         throttle = controller.axis3.position()
         steering = controller.axis1.position()
+        if REVERSE_FORWARD:
+            throttle = -throttle    # forward/backward only
         if abs(throttle) < 5:
             throttle = 0
         if abs(steering) < 5:
