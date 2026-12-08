@@ -54,17 +54,9 @@ lift_right = Motor(
 
 lift = MotorGroup(lift_left, lift_right)
 
-intake_conveyor = Motor(
-    Ports.PORT8,
-    GearSetting.RATIO_18_1,
-    False
-)
-
-# Toggle mech on PORT15. NOT BUILT YET: with nothing plugged in,
-# the arrows do nothing and auton spins the Toggle with the intake
-# like before. When it is built, check the cartridge (green
-# assumed) and the reverse flag. Keep it the same in
-# driver_control.py and auton.py.
+# Toggle mech on PORT15. The robot has no intake any more, so
+# nothing is on PORT8. Check the cartridge (green assumed) and the
+# reverse flag. Keep it the same in driver_control.py and auton.py.
 toggle_motor = Motor(Ports.PORT15, GearSetting.RATIO_18_1, False)
 
 claw_pivot = DigitalOut(brain.three_wire_port.a)
@@ -75,8 +67,7 @@ claw_grab = DigitalOut(brain.three_wire_port.b)
 # ============================================================
 
 DEADBAND = 5
-MECH_SPEED = 100
-TOGGLE_SPEED = 100   # toggle mech, RIGHT / LEFT arrows
+TOGGLE_SPEED = 100   # toggle mech, R1 forward / R2 reverse
 
 PIVOT_START_UP = False
 GRAB_START_CLOSED = True
@@ -87,7 +78,9 @@ USE_MAX_LIMIT = False
 LIFT_MAX_DEG = 675
 
 UP_VOLTS = 12.0
-DOWN_PCT = 40
+# DOWN speed for L2. 100 = 600 rpm on blue, the same as UP. It was
+# 40 (240 rpm). Lower it (try 60-70) if the arm slams the bottom.
+DOWN_PCT = 100
 SLEW_VOLTS_PER_LOOP = 3.0
 
 # Caps how fast the idle hold may move the arm back to where it
@@ -145,15 +138,16 @@ BACK_AWAY_IN = 6.0
 SPIN_TOGGLE_FIRST = True
 TOGGLE_SPIN_MS = 1200
 TOGGLE_SPIN_PCT = 100
-# Set for the intake chain. When the PORT15 toggle mech is built,
-# auton uses that motor instead: check this direction again.
+# CHECK THIS: REVERSE was set when the intake chain spun the
+# Toggle. Auton now spins it with the PORT15 toggle mech, which
+# may need FORWARD.
 TOGGLE_SPIN_DIR = REVERSE
 
 # RE-MEASURE: 350 was set with green lift cartridges. With blue the
 # lift reads different degrees for the same height.
 SCORE_LIFT_DEG = 350.0
 LIFT_VOLTS = 12.0
-LIFT_DOWN_PCT = 35
+LIFT_DOWN_PCT = 100   # auton lowering, full speed for now (was 35)
 LIFT_TOL_DEG = 5
 LIFT_TIMEOUT_MS = 2500
 
@@ -732,26 +726,16 @@ def lift_control():
 
 
 # ============================================================
-# CLAW / INTAKE / DRIVE
+# CLAW / TOGGLE MECH / DRIVE
 # ============================================================
 
-def intake_control():
-    if controller.buttonR1.pressing():
-        intake_conveyor.spin(REVERSE, MECH_SPEED, PERCENT)
-
-    elif controller.buttonR2.pressing():
-        intake_conveyor.spin(FORWARD, MECH_SPEED, PERCENT)
-
-    else:
-        intake_conveyor.stop()
-
-
 def toggle_control():
-    # RIGHT arrow = forward, LEFT arrow = reverse, hold to spin.
-    if controller.buttonRight.pressing():
+    # R1 = forward, R2 = reverse, hold to spin.
+    # (R1 / R2 used to run the intake. The intake is gone.)
+    if controller.buttonR1.pressing():
         toggle_motor.spin(FORWARD, TOGGLE_SPEED, PERCENT)
 
-    elif controller.buttonLeft.pressing():
+    elif controller.buttonR2.pressing():
         toggle_motor.spin(REVERSE, TOGGLE_SPEED, PERCENT)
 
     else:
@@ -1170,22 +1154,16 @@ def lift_to(target_deg):
 
 
 def spin_toggle():
-    # Uses the toggle mech on PORT15 when it is plugged in.
-    # Until it is built, falls back to the intake, which is how
-    # the Toggle has been spun so far.
-    if toggle_motor.installed():
-        spinner = toggle_motor
-    elif intake_conveyor.installed():
-        spinner = intake_conveyor
-    else:
-        status("NO TOGGLE p15 / INTAKE p8")
+    # Spins the Toggle with the toggle mech on PORT15.
+    if not toggle_motor.installed():
+        status("NO TOGGLE MOTOR p15")
         wait(700, MSEC)
         return
 
-    spinner.set_stopping(COAST)
-    spinner.set_max_torque(100, PERCENT)
+    toggle_motor.set_stopping(COAST)
+    toggle_motor.set_max_torque(100, PERCENT)
 
-    spinner.spin(
+    toggle_motor.spin(
         TOGGLE_SPIN_DIR,
         TOGGLE_SPIN_PCT,
         PERCENT
@@ -1197,8 +1175,8 @@ def spin_toggle():
         wait(20, MSEC)
         waited += 20
 
-    spinner.stop()
-    spinner.set_stopping(HOLD)
+    toggle_motor.stop()
+    toggle_motor.set_stopping(HOLD)
 
 
 # ============================================================
@@ -1221,7 +1199,6 @@ def pre_autonomous():
 
     left_drive.stop()
     right_drive.stop()
-    intake_conveyor.stop()
     toggle_motor.stop()
     lift.stop()
 
@@ -1254,8 +1231,8 @@ def autonomous():
     left_drive.set_stopping(BRAKE)
     right_drive.set_stopping(BRAKE)
 
-    intake_conveyor.set_stopping(HOLD)
-    intake_conveyor.stop()
+    toggle_motor.set_stopping(HOLD)
+    toggle_motor.stop()
 
     brain.timer.clear()
 
@@ -1417,9 +1394,6 @@ def driver_control():
         PERCENT
     )
 
-    intake_conveyor.set_stopping(HOLD)
-    intake_conveyor.stop()
-
     toggle_motor.set_stopping(HOLD)
     toggle_motor.stop()
 
@@ -1429,7 +1403,6 @@ def driver_control():
     while True:
         drive_control()
         lift_control()
-        intake_control()
         toggle_control()
         claw_control()
 
