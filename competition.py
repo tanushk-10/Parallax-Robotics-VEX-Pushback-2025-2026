@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------------------- #
 #                                                                              #
-#   Module:       main.py                                                      #
+#   Module:       competition.py                                               #
 #   Description:  V5 Competition Main - Driver Control + Scoring Autonomous    #
 #                                                                              #
 # ---------------------------------------------------------------------------- #
