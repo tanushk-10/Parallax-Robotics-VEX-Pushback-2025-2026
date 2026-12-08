@@ -4,7 +4,7 @@
 #
 #  Drivetrain : PORT11/12 left, PORT13/14 right
 #  Lift (DR4B): TWO motors, PORT10 left + PORT9 right (reversed)
-#               green cartridge, 1:1, mirrored gear train
+#               blue cartridge (600 rpm), mirrored gear train
 #  Intake     : PORT8, one motor drives intake + conveyor
 #  Claw       : two pneumatic pistons, two separate jobs
 #               port A = wrist, pivots the claw up and down
@@ -38,12 +38,17 @@ right_motor_b = Motor(Ports.PORT14, GearSetting.RATIO_18_1, False)
 right_drive = MotorGroup(right_motor_a, right_motor_b)
 
 # lift motors
-# LIFT_CARTRIDGE: green (18:1) is what is on the robot now. Red
-# cartridges (GearSetting.RATIO_36_1) give DOUBLE the lifting
-# torque for half the speed. If the lift still stalls after this
-# code change, that swap is the cheapest real fix: change the
-# cartridges, change this one line, nothing else moves.
-LIFT_CARTRIDGE = GearSetting.RATIO_18_1
+# LIFT_CARTRIDGE must match the cartridge that is really inside
+# the two lift motors. Blue is what is on the robot now.
+#   blue  = GearSetting.RATIO_6_1    600 rpm, least torque
+#   green = GearSetting.RATIO_18_1   200 rpm, 3x the torque of blue
+#   red   = GearSetting.RATIO_36_1   100 rpm, 6x the torque of blue
+# If this does not match the real cartridge, every lift position
+# and speed the code reads is wrong by that same factor. If the
+# lift stalls, a slower cartridge is the cheapest real fix: change
+# the cartridges, change this one line, nothing else moves.
+# Keep it the same in auton.py and competition.py.
+LIFT_CARTRIDGE = GearSetting.RATIO_6_1
 
 # BOTH lift motors are mapped right here. The numbers must match
 # the ports the two lift cables are REALLY plugged into on the
@@ -804,9 +809,10 @@ competition = Competition(user_control, autonomous)
 #     stalled a few times is hot. Let it cool 10 minutes.
 #  3. Bands. With the program stopped, the arm should roughly
 #     balance at mid height. If it drops, add bands.
-#  4. Still stalls with good bands: two green motors at 1:1 are
-#     simply not enough for this lift. Swap to red cartridges and
-#     set LIFT_CARTRIDGE = GearSetting.RATIO_36_1 (double torque),
+#  4. Still stalls with good bands: the motors do not have enough
+#     torque for this lift as geared. Blue cartridges have a third
+#     of the torque of green. Swap to green or red cartridges and
+#     set LIFT_CARTRIDGE to match (RATIO_18_1 or RATIO_36_1),
 #     or gear the lift down (12T driving 36T or 60T). No code
 #     setting can add torque the motors do not have -- UP already
 #     sends the full 12 V.
