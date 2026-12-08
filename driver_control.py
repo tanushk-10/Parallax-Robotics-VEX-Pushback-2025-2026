@@ -6,9 +6,8 @@
 #               PORT13 back right, PORT14 front right
 #  Lift (DR4B): TWO motors, PORT10 left + PORT9 right (reversed)
 #               blue cartridge (600 rpm), mirrored gear train
-#  Intake     : PORT8, one motor drives intake + conveyor
 #  Toggle mech: PORT15, one motor that spins the Toggle disc
-#               (not built yet - the code runs fine without it)
+#  (No intake. The old intake motor on PORT8 is gone.)
 #  Claw       : two pneumatic pistons, two separate jobs
 #               port A = wrist, pivots the claw up and down
 #               port B = fingers, grab and release the pin
@@ -18,10 +17,8 @@
 #    Right stick horiz.   (axis1) - pivot turning
 #    L1 - lift up
 #    L2 - lift down
-#    R1 - intake + conveyor in
-#    R2 - intake + conveyor out
-#    RIGHT arrow - toggle mech forward (hold)
-#    LEFT arrow  - toggle mech reverse (hold)
+#    R1 - toggle mech forward (hold)
+#    R2 - toggle mech reverse (hold)
 #    A  - claw fingers grab / release (toggle)
 #    Y  - claw wrist pivot up / down (toggle)
 #    B + DOWN - re-home the lift
@@ -76,16 +73,11 @@ lift_left  = Motor(getattr(Ports, "PORT" + str(LIFT_LEFT_PORT)),  LIFT_CARTRIDGE
 lift_right = Motor(getattr(Ports, "PORT" + str(LIFT_RIGHT_PORT)), LIFT_CARTRIDGE, True)
 lift = MotorGroup(lift_left, lift_right)
 
-# intake + conveyor
-# One motor on PORT8, green cartridge, not reversed.
-intake_conveyor = Motor(Ports.PORT8, GearSetting.RATIO_18_1, False)
-
 # toggle mech
-# One motor on PORT15 that spins the Toggle disc. NOT BUILT YET:
-# with nothing on PORT15 the arrows just do nothing, so this is
-# safe to run today. When it is built, check two things here:
+# One motor on PORT15 that spins the Toggle disc. The robot has no
+# intake any more, so nothing is on PORT8. Check two things here:
 #   - the cartridge (green assumed; change RATIO_18_1 to match)
-#   - the reverse flag, so RIGHT arrow spins it the way you want
+#   - the reverse flag, so R1 spins it the way you want
 # Keep this line the same in auton.py and competition.py.
 toggle_motor = Motor(Ports.PORT15, GearSetting.RATIO_18_1, False)
 
@@ -111,11 +103,8 @@ claw_grab  = DigitalOut(brain.three_wire_port.b)
 # ---- Drivetrain ----
 DEADBAND  = 5       # ignore joystick noise below this percent
 
-# ---- Intake ----
-MECH_SPEED = 100        # R1 in / R2 out
-
 # ---- Toggle mech ----
-TOGGLE_SPEED = 100      # RIGHT / LEFT arrows
+TOGGLE_SPEED = 100      # R1 forward / R2 reverse
 
 # ---- Claw ----
 # Where both pistons sit when the program boots. We want a
@@ -156,7 +145,11 @@ LIFT_MAX_DEG  = 135     # only used when USE_MAX_LIMIT is True
 # deciding to give less. DOWN stays on velocity control so the
 # motors actively brake the descent instead of letting it fall.
 UP_VOLTS = 12.0
-DOWN_PCT = 40                 # gravity helps; don't slam the bottom
+# DOWN speed, percent of the motor's top speed. 100 = 600 rpm on
+# blue cartridges, the same as UP. It was 40 (240 rpm), which is
+# why down looked like "200 rpm" next to up. At 100 the arm
+# reaches the bottom stop fast: lower this (try 60-70) if it slams.
+DOWN_PCT = 100
 SLEW_VOLTS_PER_LOOP = 3.0     # 0 -> 12 V in 80 ms, softens the spike
 
 # ---- Lift: position hold ----
@@ -640,44 +633,18 @@ def lift_control():
 
 
 # ============================================================
-#  INTAKE CONTROL  -- called every loop
-#
-#  R1 = intake  (pulls a game piece in)
-#  R2 = outtake (spits it back out)
-#  Release stops (HOLD, set in user_control).
-#
-#  Note the motor directions look backwards here. On our build
-#  REVERSE is the direction that actually pulls inward, so R1
-#  gets REVERSE. The button labels are what matter -- R1 always
-#  means "take it in" no matter which way the motor has to turn
-#  to do that. If somebody flips the intake gearbox later, swap
-#  these two spin directions, not the buttons.
-#
-#  Override note: rule <SG6> allows only ONE cup and ONE pin on
-#  the robot. This intake does not stop itself, so not pulling in
-#  a second cup is on the driver.
-# ============================================================
-def intake_control():
-    if controller.buttonR1.pressing():
-        intake_conveyor.spin(REVERSE, MECH_SPEED, PERCENT)
-    elif controller.buttonR2.pressing():
-        intake_conveyor.spin(FORWARD, MECH_SPEED, PERCENT)
-    else:
-        intake_conveyor.stop()
-
-
-# ============================================================
 #  TOGGLE MECH CONTROL  -- called every loop
 #
-#  RIGHT arrow = spin forward, LEFT arrow = spin reverse.
+#  R1 = spin forward, R2 = spin reverse.
 #  Hold to spin, release stops (HOLD, set in user_control).
-#  If it spins the wrong way for RIGHT, flip the reverse flag on
+#  If it spins the wrong way for R1, flip the reverse flag on
 #  toggle_motor at the top, not the buttons.
+#  (R1 / R2 used to run the intake. The intake is gone.)
 # ============================================================
 def toggle_control():
-    if controller.buttonRight.pressing():
+    if controller.buttonR1.pressing():
         toggle_motor.spin(FORWARD, TOGGLE_SPEED, PERCENT)
-    elif controller.buttonLeft.pressing():
+    elif controller.buttonR2.pressing():
         toggle_motor.spin(REVERSE, TOGGLE_SPEED, PERCENT)
     else:
         toggle_motor.stop()
@@ -783,8 +750,6 @@ def user_control():
     right_drive.set_stopping(BRAKE)
     left_drive.set_max_torque(100, PERCENT)
     right_drive.set_max_torque(100, PERCENT)
-    intake_conveyor.set_stopping(HOLD)
-    intake_conveyor.stop()
     toggle_motor.set_stopping(HOLD)
     toggle_motor.stop()
     # Re-send both pistons at the start of driver control. The
@@ -796,7 +761,6 @@ def user_control():
     while True:
         drive_control()
         lift_control()
-        intake_control()
         toggle_control()
         claw_control()
         wait(20, MSEC)   # MUST stay inside the loop

@@ -9,8 +9,8 @@
 #  WHERE TO PUT THE ROBOT
 #    Blue, RIGHT quadrant. Against the right-hand wall, under that
 #    wall's Toggle, rotated 45 degrees so the back-LEFT corner (the
-#    one the disc is on) touches the wall. Pin in the claw, intake
-#    empty, nothing touching the Toggle.
+#    one the disc is on) touches the wall. Pin in the claw, nothing
+#    touching the Toggle.
 #
 #  HOW TO RUN IT
 #    Press Run. Two second countdown, then it goes. No field control
@@ -59,7 +59,7 @@ BUILD = "v18 turntrim"
 #  Already fixed, do not undo:
 #    DRIVE_GEAR_RATIO -> 2.137       (measured; turn was 10 not 65)
 #    lift now raises on raw volts    (it never rose before)
-#    TOGGLE_SPIN_PCT 60 -> 100       (intake was weak)
+#    TOGGLE_SPIN_PCT 60 -> 100       (Toggle spin was weak)
 # ============================================================
 
 # ---------------- MODES ----------------
@@ -94,7 +94,7 @@ WHEEL_CIRCUMFERENCE = 12.56  # 4 in wheel. A 3.25 in wheel is 10.21
 #
 #       SIDE TO SIDE, across the robot - NOT front to back:
 #
-#             FRONT (intake)
+#                  FRONT
 #          +-----------------+
 #         (L)               (R)
 #         (L)               (R)
@@ -206,8 +206,8 @@ TOGGLE_SPIN_MS = 1200
 TOGGLE_SPIN_PCT = 100       # FIXED: was 60, you asked for stronger
 # <<<<< FIX ME 5: nobody has checked which way rolls the Toggle to
 #       our colour. Wrong way -> change to FORWARD.
-#       Check it AGAIN once the PORT15 toggle mech is built: auton
-#       switches to that motor, which may need the other direction.
+#       REVERSE was set when the intake chain spun the Toggle. The
+#       PORT15 toggle mech spins it now and may need FORWARD.
 TOGGLE_SPIN_DIR = REVERSE
 
 
@@ -218,7 +218,7 @@ SCORE_LIFT_DEG = 350.0       # field value from competition.py, 2026-09-26 (benc
 # FIXED: the lift never rose because it used spin_to_position at 60
 # percent. It now goes up on raw volts, like driver_control.py.
 LIFT_VOLTS = 12.0       # UP runs on raw volts; this arm needs all of it
-LIFT_DOWN_PCT = 35      # DOWN is gentle; gravity does the work
+LIFT_DOWN_PCT = 100     # full speed for now (was 35). Lower it if the arm slams the bottom
 LIFT_TOL_DEG = 5
 LIFT_TIMEOUT_MS = 2500
 
@@ -277,13 +277,9 @@ lift_left = Motor(Ports.PORT10, GearSetting.RATIO_6_1, False)
 lift_right = Motor(Ports.PORT9, GearSetting.RATIO_6_1, True)
 lift = MotorGroup(lift_left, lift_right)
 
-# Until the toggle mech is built, the Toggle disc is chain driven
-# off the SAME motor as the intake, so this one motor turns both.
-intake_conveyor = Motor(Ports.PORT8, GearSetting.RATIO_18_1, False)
-
-# Toggle mech on PORT15. NOT BUILT YET. spin_toggle() uses it as
-# soon as it is plugged in, and the intake until then. When it is
-# built, check the cartridge (green assumed) and the reverse flag.
+# Toggle mech on PORT15: the motor that spins the Toggle disc. The
+# robot has no intake any more, so nothing is on PORT8. Check the
+# cartridge (green assumed) and the reverse flag.
 # Keep it the same in driver_control.py and competition.py.
 toggle_motor = Motor(Ports.PORT15, GearSetting.RATIO_18_1, False)
 
@@ -736,28 +732,23 @@ def lift_to(target_deg):
 def spin_toggle():
     # Roll the Toggle to our colour, then stop and drive away - it
     # only counts once nothing is touching it <SC4>.
-    # Uses the toggle mech on PORT15 when it is plugged in, and the
-    # intake until it is built.
-    if toggle_motor.installed():
-        spinner = toggle_motor
-    elif intake_conveyor.installed():
-        spinner = intake_conveyor
-    else:
-        status("NO TOGGLE p15 / INTAKE p8")
+    # Spun by the toggle mech on PORT15.
+    if not toggle_motor.installed():
+        status("NO TOGGLE MOTOR p15")
         wait(700, MSEC)
         return
 
-    spinner.set_stopping(COAST)
-    spinner.set_max_torque(100, PERCENT)
-    spinner.spin(TOGGLE_SPIN_DIR, TOGGLE_SPIN_PCT, PERCENT)
+    toggle_motor.set_stopping(COAST)
+    toggle_motor.set_max_torque(100, PERCENT)
+    toggle_motor.spin(TOGGLE_SPIN_DIR, TOGGLE_SPIN_PCT, PERCENT)
 
     waited = 0
     while waited < TOGGLE_SPIN_MS and not out_of_time():
         wait(20, MSEC)
         waited += 20
 
-    spinner.stop()
-    spinner.set_stopping(HOLD)
+    toggle_motor.stop()
+    toggle_motor.set_stopping(HOLD)
 
 
 # ============================================================
@@ -770,8 +761,8 @@ def autonomous():
 
     left_drive.set_stopping(BRAKE)
     right_drive.set_stopping(BRAKE)
-    intake_conveyor.set_stopping(HOLD)
-    intake_conveyor.stop()
+    toggle_motor.set_stopping(HOLD)
+    toggle_motor.stop()
 
     brain.timer.clear()          # the 15 s clock starts here
 
@@ -919,31 +910,21 @@ def selftest():
     grip_close()
     pause(900)
 
-    step("intake IN")
-    intake_conveyor.set_max_torque(100, PERCENT)
-    intake_conveyor.spin(REVERSE, 100, PERCENT)
-    pause(1500)
-    intake_conveyor.stop()
-    pause(500)
-
-    step("intake OUT")
-    intake_conveyor.spin(FORWARD, 100, PERCENT)
-    pause(1500)
-    intake_conveyor.stop()
-
     if toggle_motor.installed():
-        pause(500)
-        step("toggle mech FWD")
+        step("toggle mech FWD (R1)")
         toggle_motor.set_max_torque(100, PERCENT)
         toggle_motor.spin(FORWARD, 100, PERCENT)
         pause(1500)
         toggle_motor.stop()
         pause(500)
 
-        step("toggle mech REV")
+        step("toggle mech REV (R2)")
         toggle_motor.spin(REVERSE, 100, PERCENT)
         pause(1500)
         toggle_motor.stop()
+    else:
+        step("NO TOGGLE MOTOR p15")
+        pause(1500)
 
     left_drive.stop()
     right_drive.stop()
@@ -1056,10 +1037,10 @@ def user_control():
             claw_pivot.set(False)
 
         if controller.buttonL1.pressing():
-            lift.spin(FORWARD, 50, PERCENT)
+            lift.spin(FORWARD, 100, PERCENT)    # full speed for now (was 50)
             lift_moving = True
         elif controller.buttonL2.pressing():
-            lift.spin(REVERSE, 30, PERCENT)
+            lift.spin(REVERSE, 100, PERCENT)    # full speed for now (was 30)
             lift_moving = True
         elif lift_moving:
             # Stop ONCE on release. Calling stop() every loop
