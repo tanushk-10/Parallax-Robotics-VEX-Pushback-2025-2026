@@ -219,6 +219,10 @@ SCORE_LIFT_DEG = 350.0       # field value from competition.py, 2026-09-26 (benc
 # percent. It now goes up on raw volts, like driver_control.py.
 LIFT_VOLTS = 12.0       # UP runs on raw volts; this arm needs all of it
 LIFT_DOWN_PCT = 100     # full speed for now (was 35). Lower it if the arm slams the bottom
+# How fast the hold may pull the arm back to where it stopped. Same
+# as HOLD_SPEED_PCT in driver_control.py: at 100 the arm coasted past
+# on the blue cartridges and the hold yanked it back at full speed.
+LIFT_HOLD_PCT = 25
 LIFT_TOL_DEG = 5
 LIFT_TIMEOUT_MS = 2500
 
@@ -713,9 +717,9 @@ def lift_to(target_deg):
     # Hold where each motor actually ended up. Holding both to one
     # shared number makes them fight over gear backlash.
     lift_left.spin_to_position(lift_left.position(DEGREES), DEGREES,
-                               100, PERCENT, wait=False)
+                               LIFT_HOLD_PCT, PERCENT, wait=False)
     lift_right.spin_to_position(lift_right.position(DEGREES), DEGREES,
-                                100, PERCENT, wait=False)
+                                LIFT_HOLD_PCT, PERCENT, wait=False)
 
     if abs(pos - target_deg) >= LIFT_TOL_DEG:
         # On a row status() does not immediately wipe, or a short arm
