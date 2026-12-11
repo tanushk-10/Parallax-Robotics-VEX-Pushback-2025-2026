@@ -425,6 +425,8 @@ START_SPOT_BAD = (START_X_IN - ROBOT_WIDTH_IN / 2.0 <= WALL_GAP_LEFT_IN
 
 step_number = 0
 last_turn = ""   # result of the last turn, kept on screen
+lift_warn = ""
+toggle_warn = ""
 bench_run = False
 
 
@@ -513,6 +515,12 @@ def status(text):
     if last_turn:
         brain.screen.set_cursor(9, 1)
         brain.screen.print(last_turn)
+    if lift_warn:
+        brain.screen.set_cursor(10,1)
+        brain.screen.print(lift_warn)
+    if toggle_warn: 
+        brain.screen.set_cursor(11,1)
+        brain.screen.print(toggle_warn)
 
 
 def step(text):
@@ -554,7 +562,7 @@ def budget(ms):
 def countdown(ms):
     left = ms
     while left > 0:
-        status("Starting in {:.0f}s".format((left + 999) / 1000))
+        status("Starting in {:.0f}s".format((left + 999) // 1000))
         wait(250, MSEC)
         left -= 250
 
@@ -743,9 +751,11 @@ def lift_to(target_deg):
     if abs(pos - target_deg) >= LIFT_TOL_DEG:
         # On a row status() does not immediately wipe, or a short arm
         # reads as a drive problem.
-        brain.screen.set_cursor(10, 1)
-        brain.screen.print("LIFT SHORT {:.0f} of {:.0f}   ".format(
+        lift_warn = "LIFT SHORT {:.0f} of {:.0f}   ".format(
             pos, target_deg))
+            brain.screen.set_cursor(10, 1)
+            brain.screen.print(lift_warn)
+
 
 
 # ============================================================
@@ -786,6 +796,8 @@ def spin_toggle():
         brain.screen.set_cursor(11, 1)
         brain.screen.print("TOGGLE SHORT {:.2f} of {:.1f}   ".format(
             turned, TOGGLE_TURNS))
+            brain.screen.set_cursor(11,1)
+            brain.screen.print(toggle_warn)
 
 
 # ============================================================
@@ -1141,6 +1153,7 @@ claw_grab.set(PRELOAD_PIN)
 if MEASURE_MODE:
     measure_mode()          # never returns
 elif STANDALONE:
+    bench_run = True;
     show_problems()
     countdown(BENCH_START_DELAY_MS)
     if TURN_TEST:
