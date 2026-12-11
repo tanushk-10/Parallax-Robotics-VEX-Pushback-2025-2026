@@ -4,10 +4,20 @@
 #  One file per starting spot. This one is the blue LEFT quadrant.
 #  auton.py is the blue RIGHT route this was copied from.
 #
-#  Preloaded pin, scored in our Alliance Goal, plus the Toggle.
-#  Our lift, claw and Toggle disc are all on the BACK of the robot,
-#  so the back does all the work: at the Toggle first, then at the
-#  goal. We never turn around.
+#  The Toggle, the preloaded pin, then a second pin, both scored
+#  in our Alliance Goal.
+#  The Toggle disc is on the BACK of the robot and the claw is on
+#  the FRONT. So the back sets the Toggle at the wall, and from then
+#  on the robot drives claw first to the goal and to the next pin.
+#
+#  THE ROUTE
+#    1. spin the Toggle
+#    2. forward off the wall
+#    3. turn 90 LEFT, forward to the goal, drop the preloaded pin
+#    4. back the same distance, turn back to straight
+#    5. forward to the next pin, grab it, lift it a little
+#    6. back the same distance, turn 90 LEFT again
+#    7. forward to the goal, drop the second pin
 #
 #  WHERE TO PUT THE ROBOT
 #    Blue, LEFT quadrant. Against the left-hand wall, under that
@@ -39,7 +49,7 @@ import math
 brain = Brain()
 controller = Controller()
 
-BUILD = "blue left v2"
+BUILD = "blue left v5"
 
 
 # ############################################################
@@ -61,8 +71,20 @@ BUILD = "blue left v2"
 #    [ ] 4. CLAW_REACH_IN      - never measured. Bumper hits goal.
 #    [ ] 5. TOGGLE_SPIN_DIR    - unknown which way rolls it right.
 #    [x] 6. DRIVE_GEAR_RATIO   - DONE, measured 2.137.
-#    [ ] 7. THE THREE LEGS     - v1 over-turned badly. v2 is 4 in,
-#                                a slow 90 right, 9.5 in. Not run yet.
+#    [ ] 7. THE LEGS           - v1 over-turned badly. v3 is 4 in,
+#                                a slow 90 LEFT, 9.5 in forward to the
+#                                goal. Not run yet.
+#    [ ] 8. THE SECOND PIN     - DRIVE_TO_PIN_IN and CARRY_LIFT_DEG
+#                                are guesses. Measure both.
+#    [ ] 9. THE CLOCK          - the lift moves while the robot does,
+#                                so two pins fit in 15 s. Read "DONE"
+#                                on the brain for the real time. See
+#                                THE CLOCK below.
+#    [x] 10. DRIVE CARTRIDGE   - FIXED in v5. The drive motors are BLUE
+#                                (600 rpm) and the code said green. The
+#                                v4 field run drove 4 in as about 10 and
+#                                turned 90 as about 405 because of it.
+#                                v5 not run yet.
 #
 #  Already fixed, do not undo:
 #    DRIVE_GEAR_RATIO -> 2.137       (measured; turn was 10 not 65)
@@ -107,7 +129,7 @@ WHEEL_CIRCUMFERENCE = 12.56  # 4 in wheel. A 3.25 in wheel is 10.21
 #         (L)               (R)
 #         (L)               (R)
 #          +-----------------+
-#             BACK (lift, claw, disc)
+#             BACK (Toggle disc)      the claw is on the FRONT
 #          |<-- TRACK_WIDTH -->|
 #
 #       Centre of the left tread to centre of the right tread,
@@ -140,7 +162,11 @@ TRACK_WIDTH = 10.6           # TRIMMED BY TEST, not by tape.
                              # 11.86 -> still slightly over -> 11.25
                              # 11.25 -> still over -> 10.6 (current)
                              # still over? new = 10.6 * 90 / actual
-DRIVE_MOTOR_RPM = 200        # green cartridge
+# The drive motors have BLUE cartridges. This and the four drive
+# Motor(...) lines under DEVICES must both say blue. When they said
+# green, the motors reported a third of the distance they had really
+# turned, so every drive and every turn went about 3 times too far.
+DRIVE_MOTOR_RPM = 600        # blue cartridge
 
 # Motor turns per wheel turn. 3.5 = our 2:7 gearing, small gear on
 # the motor (24t -> 84t). CONFIRMED: the selftest drives correctly
@@ -162,7 +188,7 @@ ROBOT_WIDTH_IN = 18.0    # side to side
 # wheels). Half the length on most drivetrains.
 TURN_CENTER_FROM_BACK_IN = ROBOT_LENGTH_IN / 2.0
 
-# How far PAST the back bumper the held pin sits, with the lift up
+# How far PAST the front bumper the held pin sits, with the lift up
 # and the wrist over. 0 = inside our footprint. MEASURE THIS: under
 # 2.8 the bumper hits the goal base instead of the pin going in.
 # <<<<< FIX ME 4: NEVER MEASURED. At 0.0 the brain warns the bumper
@@ -186,25 +212,57 @@ MIRROR_TURNS = False    # False = blue LEFT quadrant (or red RIGHT)
 # on the wall; +45 would put the back-RIGHT corner there instead.
 START_ANGLE_DEG = -45.0
 
-# THE THREE LEGS, set by hand from the first field run (v1 drove
+# THE LEGS, set by hand from the first field run (v1 drove
 # 8 in, was asked for 150 degrees and spun far past it).
 # Each one: a number is used as it stands, None = use the route maths.
 DRIVE_OFF_WALL_IN = 4.0   # forward off the wall. Was 8, halved.
-TURN_DEG = 90.0           # the one turn. + is RIGHT, - is LEFT.
-REVERSE_TO_GOAL_IN = 9.5  # back into the goal. Same as v1 ran.
+TURN_DEG = -90.0          # the turn to face the goal. + is RIGHT,
+                          # - is LEFT. Was +90: the goal is on the left.
+                          # The robot turns the opposite way by the
+                          # same amount to face straight again.
+FORWARD_TO_GOAL_IN = 9.5  # forward into the goal, claw first. It backs
+                          # off this same distance after the first pin.
 
-# How fast the one turn goes, percent. Was 50, which looked far too
-# fast on the field and ended well past the angle asked for. Nobody
-# has measured why yet. One likely cause is the robot sliding on
-# after the wheels stop, which the encoders cannot see; going slower
-# rules that out.
-# If a slow 90 is still not 90, read the brain after the turn. It
-# shows "turn ask 90 enc NN":
+# THE SECOND PIN. After the first pin is dropped the robot backs off
+# the goal, turns back to straight, drives forward to the next pin,
+# grabs it, lifts it a little, then goes back and scores it the same
+# way as the first.
+# False = stop after the first pin. Use that if two pins do not fit
+# in the 15 seconds.
+SECOND_PIN = True
+# <<<<< FIX ME 8: NOT MEASURED. Forward from the turning spot to the
+#       next pin. The pin is a little over 12 in from the START, and
+#       the robot has already driven DRIVE_OFF_WALL_IN of that, so
+#       this is what is left. Run STEP_MODE and tape measure it.
+#       The robot backs up this same distance afterwards.
+DRIVE_TO_PIN_IN = 9.0
+# <<<<< FIX ME 8: A GUESS. How far the lift comes up once the pin is
+#       gripped, before the robot moves, in lift motor degrees.
+#       Just enough to get the pin off the floor. SCORE_LIFT_DEG is
+#       the full height, for comparison.
+CARRY_LIFT_DEG = 60.0
+
+# THE CLOCK. Two pins is about 50 in of driving and three 90 degree
+# turns. On blue cartridges this drivetrain tops out near 36 in a
+# second, so there is time to spare and none of these needs to be
+# anywhere near 100. Percent of top speed:
+#   50 on a straight is about 18 in a second
+#   35 on a turn is about 135 degrees a second
+#   Runs out of time     -> raise DRIVE_SPEED_PCT and TURN_SPEED_PCT
+#                           by 10 each.
+#   Moves land wrong     -> lower them. There is room to.
+#   Still does not fit   -> SECOND_PIN = False.
+DRIVE_SPEED_PCT = 50      # every straight leg except the one below
+PIN_SPEED_PCT = 35        # the leg that drives the open claw onto the
+                          # pin. Lower it if the claw knocks the pin over.
+# Every turn, percent.
+# If a 90 is not 90, read the brain after the turn. It shows
+# "turn ask 90 enc NN":
 #   enc near 90, robot is not  -> TRACK_WIDTH is off:
 #       new TRACK_WIDTH = old * 90 / (degrees it really turned)
 #   enc far from 90            -> the turn never finished (TIMEOUT)
 #                                 or the encoders are not being read
-TURN_SPEED_PCT = 25
+TURN_SPEED_PCT = 35
 
 # Only used when TURN_DEG is None. Extra degrees on the ONE auton turn, on top of whatever the route
 # maths works out. Positive always means "turn further", whichever
@@ -271,10 +329,11 @@ PNEUMATIC_SETTLE_MS = 300  # air takes a moment to move the piston
 
 # ---------------- DRIVE TUNING ----------------
 
-KP_DRIVE_PER_IN = 5.0      # percent power per inch still to go
-KP_STRAIGHT_PER_IN = 4.0   # percent per inch one side leads the other
-KP_TURN_PER_DEG = 1.2      # percent power per degree of heading error
-MIN_DRIVE_PCT = 8          # floor, or it parks just short of target
+# There are no KP gains here any more. Each drive motor is handed a
+# target and a top speed and its own built-in controller slows it
+# into the target, so the only speed knobs are the three percents
+# under THE CLOCK. The numbers below only decide when a move counts
+# as finished.
 DRIVE_TOL_IN = 0.5         # close enough on distance
 TURN_TOL_DEG = 2.0         # close enough on turns
 SETTLE_SPEED_IN_S = 1.0    # "stopped" = wheels slower than this
@@ -297,12 +356,16 @@ AUTON_TIME_LIMIT_MS = 14500  # hard stop. Never raise past 15000.
 
 # Do NOT flip these reverse flags to fix forward/backward: that
 # also flips the turning. Use REVERSE_FORWARD below instead.
-left_motor_a = Motor(Ports.PORT11, GearSetting.RATIO_18_1, True)    # back left
-left_motor_b = Motor(Ports.PORT12, GearSetting.RATIO_18_1, True)    # front left
+# BLUE 600 rpm cartridges, so RATIO_6_1. This is not just a label:
+# the motor uses it to turn its encoder counts into degrees. With
+# RATIO_18_1 on a blue motor every position read back is a third of
+# the truth. Keep DRIVE_MOTOR_RPM in the settings the same colour.
+left_motor_a = Motor(Ports.PORT11, GearSetting.RATIO_6_1, True)    # back left
+left_motor_b = Motor(Ports.PORT12, GearSetting.RATIO_6_1, True)    # front left
 left_drive = MotorGroup(left_motor_a, left_motor_b)
 
-right_motor_a = Motor(Ports.PORT13, GearSetting.RATIO_18_1, False)  # back right
-right_motor_b = Motor(Ports.PORT14, GearSetting.RATIO_18_1, False)  # front right
+right_motor_a = Motor(Ports.PORT13, GearSetting.RATIO_6_1, False)  # back right
+right_motor_b = Motor(Ports.PORT14, GearSetting.RATIO_6_1, False)  # front right
 right_drive = MotorGroup(right_motor_a, right_motor_b)
 
 # True = swap which way is forward and backward, and nothing else.
@@ -384,8 +447,8 @@ _v_out = GOAL_OUT_IN - _c_out
 _v_lat = GOAL_LAT_IN - _c_lat
 _range = math.sqrt(_v_out * _v_out + _v_lat * _v_lat)
 
-# Point the BACK down that line; the front ends up 180 from it.
-TURN_TO_GOAL_DEG = math.degrees(math.atan2(_v_lat, _v_out) + math.pi - _A)
+# Point the FRONT down that line: the claw is on the front.
+TURN_TO_GOAL_DEG = math.degrees(math.atan2(_v_lat, _v_out) - _A)
 while TURN_TO_GOAL_DEG > 180.0:
     TURN_TO_GOAL_DEG -= 360.0
 while TURN_TO_GOAL_DEG < -180.0:
@@ -397,15 +460,15 @@ if TURN_TO_GOAL_DEG < 0:
 else:
     TURN_TO_GOAL_DEG += TURN_TRIM_DEG
 
-# Negative = driven in REVERSE, claw first.
-DRIVE_TO_GOAL_IN = -(_range - TURN_CENTER_FROM_BACK_IN
-                     - CLAW_REACH_IN + OVERSHOOT_IN)
+# Positive = driven FORWARD, claw first.
+DRIVE_TO_GOAL_IN = (_range - (ROBOT_LENGTH_IN - TURN_CENTER_FROM_BACK_IN)
+                    - CLAW_REACH_IN + OVERSHOOT_IN)
 
 # Hand-set legs win over the maths above.
 if TURN_DEG is not None:
     TURN_TO_GOAL_DEG = TURN_DEG
-if REVERSE_TO_GOAL_IN is not None:
-    DRIVE_TO_GOAL_IN = -abs(REVERSE_TO_GOAL_IN)
+if FORWARD_TO_GOAL_IN is not None:
+    DRIVE_TO_GOAL_IN = abs(FORWARD_TO_GOAL_IN)
 
 # Startup checks, shown on the brain.
 _TOUCH_RIGHT = (_SIDE * START_ANGLE_DEG) > 0
@@ -431,14 +494,6 @@ bench_run = False
 # ============================================================
 #  HELPERS
 # ============================================================
-
-def clamp(v, lo, hi):
-    if v < lo:
-        return lo
-    if v > hi:
-        return hi
-    return v
-
 
 def sign_of(x):
     if x < 0:
@@ -482,13 +537,15 @@ def reset_drive_encoders():
     right_drive.set_position(0, DEGREES)
 
 
-def apply_min_power(power):
-    # P control fades to nothing near the target and parks short.
-    if power > 0 and power < MIN_DRIVE_PCT:
-        return MIN_DRIVE_PCT
-    if power < 0 and power > -MIN_DRIVE_PCT:
-        return -MIN_DRIVE_PCT
-    return power
+def drive_motors_to(left_deg, right_deg, speed):
+    # Starts all four drive motors toward a position and returns at
+    # once. Each motor runs its own built-in position controller: it
+    # travels at "speed" percent and slows itself into the target.
+    # Positions are counted from the last reset_drive_encoders().
+    left_motor_a.spin_to_position(left_deg, DEGREES, speed, PERCENT, wait=False)
+    left_motor_b.spin_to_position(left_deg, DEGREES, speed, PERCENT, wait=False)
+    right_motor_a.spin_to_position(right_deg, DEGREES, speed, PERCENT, wait=False)
+    right_motor_b.spin_to_position(right_deg, DEGREES, speed, PERCENT, wait=False)
 
 
 def lift_position():
@@ -526,8 +583,10 @@ def step(text):
     brain.screen.set_cursor(4, 1)
     brain.screen.print("STEP MODE - press A")
     while not controller.buttonA.pressing():
+        lift_update()
         wait(20, MSEC)
     while controller.buttonA.pressing():
+        lift_update()
         wait(20, MSEC)
 
 
@@ -544,11 +603,13 @@ def pause(ms):
 
 
 def budget(ms):
-    # Wait, but never longer than the time we have left.
-    left = time_left_ms()
-    if left <= 0:
-        return
-    wait(min(ms, left), MSEC)
+    # Wait, but never longer than the time we have left. In 20 ms
+    # slices, so a lift that is moving still gets stopped on time.
+    waited = 0
+    while waited < ms and not out_of_time():
+        lift_update()
+        wait(20, MSEC)
+        waited += 20
 
 
 def countdown(ms):
@@ -566,6 +627,13 @@ def countdown(ms):
 def drive_inches(inches, speed=50, timeout_ms=None):
     # Positive forward, negative backward.
     # Straight drives only. turn_degrees() is not affected.
+    #
+    # The motors run the move themselves (see drive_motors_to). This
+    # loop only watches for the finish and keeps the lift serviced.
+    # It used to steer the motors itself every 20 ms with hand-tuned
+    # gains; those were tuned for the wrong cartridge.
+    if out_of_time():
+        return
     if REVERSE_FORWARD:
         inches = -inches
     if timeout_ms is None:
@@ -573,6 +641,7 @@ def drive_inches(inches, speed=50, timeout_ms=None):
     dpi = motor_deg_per_inch()
     target = inches * dpi
     reset_drive_encoders()
+    drive_motors_to(target, target, speed)
 
     elapsed = 0
     settled = 0
@@ -591,17 +660,7 @@ def drive_inches(inches, speed=50, timeout_ms=None):
         else:
             settled = 0
 
-        power = clamp(error_in * KP_DRIVE_PER_IN, -speed, speed)
-        if not close:
-            power = apply_min_power(power)
-
-        # One side ahead of the other means we are curving, and every
-        # later move would inherit the error.
-        correction = ((l - r) / dpi) * KP_STRAIGHT_PER_IN
-
-        left_drive.spin(FORWARD, power - correction, PERCENT)
-        right_drive.spin(FORWARD, power + correction, PERCENT)
-
+        lift_update()
         wait(20, MSEC)
         elapsed += 20
 
@@ -612,6 +671,10 @@ def drive_inches(inches, speed=50, timeout_ms=None):
 def turn_degrees(angle, speed=40, timeout_ms=None):
     # Positive turns right. One robot degree is a little arc of the
     # turning circle, which is where TRACK_WIDTH comes in.
+    # The two sides are sent equal and opposite distances.
+    global last_turn
+    if out_of_time():
+        return
     if timeout_ms is None:
         timeout_ms = move_timeout_ms(
             abs(angle) * PI * TRACK_WIDTH / 360.0, speed)
@@ -621,6 +684,8 @@ def turn_degrees(angle, speed=40, timeout_ms=None):
     target_deg = abs(angle)
 
     reset_drive_encoders()
+    side = direction * target_deg * per_robot_deg
+    drive_motors_to(side, -side, speed)
 
     elapsed = 0
     settled = 0
@@ -637,14 +702,7 @@ def turn_degrees(angle, speed=40, timeout_ms=None):
         else:
             settled = 0
 
-        power = clamp(error_deg * KP_TURN_PER_DEG, -speed, speed)
-        if not close:
-            power = apply_min_power(power)
-        power = power * direction
-
-        left_drive.spin(FORWARD, power, PERCENT)
-        right_drive.spin(FORWARD, -power, PERCENT)
-
+        lift_update()
         wait(20, MSEC)
         elapsed += 20
 
@@ -658,7 +716,6 @@ def turn_degrees(angle, speed=40, timeout_ms=None):
     #
     #   says 90, robot turned 80  -> TRACK_WIDTH wrong, trim it
     #   says 60, robot turned 60  -> never finished: power or timeout
-    global last_turn
     done = ((left_drive.position(DEGREES) * direction
              + right_drive.position(DEGREES) * direction * -1) / 2.0
             ) / per_robot_deg
@@ -703,35 +760,65 @@ def lift_zero():
     lift_right.set_position(0, DEGREES)
 
 
-def lift_to(target_deg):
+# The lift moves WHILE the robot drives and turns. 15 seconds is not
+# enough to stand still and wait for it.
+#   lift_start()  sets it going and returns at once
+#   lift_update() is called by every loop that waits (drives, turns,
+#                 pauses) and stops the arm when it arrives
+#   lift_wait()   blocks until it has arrived
+#   lift_to()     start and wait, for when nothing else is moving
+lift_goal = None        # where the arm is heading. None = not moving
+lift_going_up = False
+lift_start_ms = 0
+
+
+def lift_start(target_deg):
     # UP runs on raw volts. spin_to_position asks for a velocity and
     # the built-in loop backs off long before a 1:1 DR4B breaks free -
-    # driver_control.py found the same thing. DOWN is gentle, because
-    # gravity does that work and slamming the stop does not help.
+    # driver_control.py found the same thing. DOWN is on velocity, so
+    # the motors brake the fall.
+    global lift_goal, lift_going_up, lift_start_ms
     if out_of_time():
         return
 
     lift.set_stopping(HOLD)
     lift.set_max_torque(100, PERCENT)
 
-    going_up = target_deg > lift_position()
-    if going_up:
+    lift_going_up = target_deg > lift_position()
+    if lift_going_up:
         lift_left.spin(FORWARD, LIFT_VOLTS, VOLT)
         lift_right.spin(FORWARD, LIFT_VOLTS, VOLT)
     else:
         lift_left.spin(REVERSE, LIFT_DOWN_PCT, PERCENT)
         lift_right.spin(REVERSE, LIFT_DOWN_PCT, PERCENT)
 
-    elapsed = 0
+    lift_goal = target_deg
+    lift_start_ms = brain.timer.time(MSEC)
+
+
+def lift_update():
+    # Cheap when the lift is not moving: one check and out.
+    global lift_goal
+    if lift_goal is None:
+        return
+
     pos = lift_position()
-    while elapsed < LIFT_TIMEOUT_MS and not out_of_time():
-        pos = lift_position()
-        if going_up and pos >= target_deg - LIFT_TOL_DEG:
-            break
-        if not going_up and pos <= target_deg + LIFT_TOL_DEG:
-            break
-        wait(20, MSEC)
-        elapsed += 20
+    moving_ms = brain.timer.time(MSEC) - lift_start_ms
+    if lift_going_up:
+        arrived = pos >= lift_goal - LIFT_TOL_DEG
+    else:
+        arrived = pos <= lift_goal + LIFT_TOL_DEG
+        # Sitting on the bottom stop counts as down, whatever the
+        # encoder says. Without this, a zero that is a few degrees
+        # off keeps pushing into the stop until LIFT_TIMEOUT_MS, and
+        # the robot waits for it with the clock running.
+        stopped = (abs(lift_left.velocity(RPM))
+                   + abs(lift_right.velocity(RPM))) < 4
+        if moving_ms >= 300 and stopped:
+            arrived = True
+    gave_up = moving_ms >= LIFT_TIMEOUT_MS
+    if not (arrived or gave_up or out_of_time()):
+        return
 
     # Hold where each motor actually ended up. Holding both to one
     # shared number makes them fight over gear backlash.
@@ -740,12 +827,24 @@ def lift_to(target_deg):
     lift_right.spin_to_position(lift_right.position(DEGREES), DEGREES,
                                 LIFT_HOLD_PCT, PERCENT, wait=False)
 
-    if abs(pos - target_deg) >= LIFT_TOL_DEG:
+    if not arrived:
         # On a row status() does not immediately wipe, or a short arm
         # reads as a drive problem.
         brain.screen.set_cursor(10, 1)
         brain.screen.print("LIFT SHORT {:.0f} of {:.0f}   ".format(
-            pos, target_deg))
+            pos, lift_goal))
+    lift_goal = None
+
+
+def lift_wait():
+    while lift_goal is not None:
+        lift_update()
+        wait(20, MSEC)
+
+
+def lift_to(target_deg):
+    lift_start(target_deg)
+    lift_wait()
 
 
 # ============================================================
@@ -812,8 +911,8 @@ def autonomous():
         claw_grab.set(True)
     claw_pivot.set(False)
 
-    # The lift is not moved or powered here. It is first driven at
-    # "raise to", after the turn.
+    # The lift is not moved or powered here. It first moves during
+    # the first turn.
     lift_zero()
 
     # Toggle first, while the disc is still parked at the bar. The
@@ -822,50 +921,68 @@ def autonomous():
     if SPIN_TOGGLE_FIRST and not BRING_UP:
         step("spin toggle")
         spin_toggle()
-        pause(100)
 
+    # No pauses between moves: every drive and turn already waits
+    # until the wheels have stopped before it returns.
     step("off wall {:.1f}in".format(DRIVE_OFF_WALL_IN))
-    drive_inches(DRIVE_OFF_WALL_IN, 80)
-    pause(150)
+    drive_inches(DRIVE_OFF_WALL_IN, DRIVE_SPEED_PCT)
 
-    # The only turn, and the least repeatable move we make with no
-    # inertial sensor, so it is slow.
-    step("turn {:.0f}deg".format(TURN_TO_GOAL_DEG))
+    # The arm goes up DURING the turn, so it is at height by the time
+    # we face the goal.
+    step("turn {:.0f} + raise".format(TURN_TO_GOAL_DEG))
+    lift_start(SCORE_LIFT_DEG)
     turn_degrees(TURN_TO_GOAL_DEG, TURN_SPEED_PCT)
-    pause(150)
 
-    # Arm up before the approach, so the pin clears the 3.25 in goal
-    # instead of hitting its side.
-    step("raise to {:.0f}deg".format(SCORE_LIFT_DEG))
-    lift_to(SCORE_LIFT_DEG)
-    pause(100)
-
-    # Reverse, because the claw is on the back.
-    if abs(DRIVE_TO_GOAL_IN) > 0.1:
-        step("reverse {:.1f}in".format(abs(DRIVE_TO_GOAL_IN)))
-        drive_inches(DRIVE_TO_GOAL_IN, 70)
-        pause(150)
-
-    # Wrist over the goal FIRST, then let go. Order matters.
-    step("wrist over goal")
-    wrist_up()
-
-    step("release pin")
-    grip_open()
-    pause(200)
-
-    # Forward pulls us off the goal, since we reversed into it.
-    # Out of time: stop here rather than stepping through moves that
-    # cannot move anything anyway.
-    if out_of_time():
-        left_drive.stop()
-        right_drive.stop()
-        status("STOPPED {:.1f}s".format(brain.timer.time(MSEC) / 1000.0))
+    score_pin()                  # the preloaded pin
+    if stopped_for_time():
         return
 
+    if SECOND_PIN:
+        # Back off the goal the same distance we drove into it, so we
+        # are on the spot where we turned.
+        step("back {:.1f}in".format(DRIVE_TO_GOAL_IN))
+        drive_inches(-DRIVE_TO_GOAL_IN, DRIVE_SPEED_PCT)
+
+        # Arm to the floor DURING the turn, claw still open. Not
+        # before: it has to be clear of the goal first.
+        step("turn straight + drop")
+        claw_pivot.set(False)
+        lift_start(0)
+        turn_degrees(-TURN_TO_GOAL_DEG, TURN_SPEED_PCT)
+
+        # The arm must be all the way down before the claw gets to
+        # the pin, or it comes down on top of it.
+        lift_wait()
+        step("to pin {:.1f}in".format(DRIVE_TO_PIN_IN))
+        drive_inches(DRIVE_TO_PIN_IN, PIN_SPEED_PCT)
+        if stopped_for_time():
+            return
+
+        step("grab pin")
+        grip_close()
+
+        # Off the floor BEFORE the robot moves, or the pin drags.
+        step("lift pin {:.0f}deg".format(CARRY_LIFT_DEG))
+        lift_to(CARRY_LIFT_DEG)
+
+        step("back {:.1f}in".format(DRIVE_TO_PIN_IN))
+        drive_inches(-DRIVE_TO_PIN_IN, DRIVE_SPEED_PCT)
+
+        step("turn {:.0f} + raise".format(TURN_TO_GOAL_DEG))
+        lift_start(SCORE_LIFT_DEG)
+        turn_degrees(TURN_TO_GOAL_DEG, TURN_SPEED_PCT)
+        if stopped_for_time():
+            return
+
+        score_pin()              # the second pin
+        if stopped_for_time():
+            return
+
+    # Both pins are down by here. What is left only tidies up, so it
+    # does not matter if the clock cuts it short.
+    # Reverse pulls us off the goal, since we drove forward into it.
     step("clear goal {:.0f}in".format(BACK_AWAY_IN))
-    drive_inches(BACK_AWAY_IN, 80)
-    pause(100)
+    drive_inches(-BACK_AWAY_IN, DRIVE_SPEED_PCT)
 
     step("reset")
     wrist_down()
@@ -874,6 +991,44 @@ def autonomous():
     left_drive.stop()
     right_drive.stop()
     status("DONE {:.1f}s".format(brain.timer.time(MSEC) / 1000.0))
+
+
+def score_pin():
+    # Scores the pin in the claw. Start facing the goal, on the spot
+    # where the robot turned, with the arm already on its way up.
+    # The arm must be UP before the approach, so the pin clears the
+    # 3.25 in goal instead of hitting its side.
+    lift_wait()
+
+    # Forward, because the claw is on the front.
+    if abs(DRIVE_TO_GOAL_IN) > 0.1:
+        step("to goal {:.1f}in".format(DRIVE_TO_GOAL_IN))
+        drive_inches(DRIVE_TO_GOAL_IN, DRIVE_SPEED_PCT)
+
+    # Out of time on the way in: keep hold of the pin instead of
+    # letting go of it short of the goal.
+    if out_of_time():
+        return
+
+    # Wrist over the goal FIRST, then let go. Order matters.
+    step("wrist over goal")
+    wrist_up()
+
+    step("release pin")
+    grip_open()
+
+
+def stopped_for_time():
+    # True once the autonomous clock has run out. The pistons do not
+    # check the clock themselves, so without this the rest of the
+    # routine would still open and close the claw with the robot
+    # standing still.
+    if not out_of_time():
+        return False
+    left_drive.stop()
+    right_drive.stop()
+    status("STOPPED {:.1f}s".format(brain.timer.time(MSEC) / 1000.0))
+    return True
 
 
 # ============================================================
@@ -1116,7 +1271,7 @@ def setup_problems():
 
 def show_problems():
     brain.screen.set_cursor(4, 1)
-    brain.screen.print("start {:.0f}deg  turn {:+.0f}  rev {:.1f}in  ".format(
+    brain.screen.print("start {:.0f}deg  turn {:+.0f}  fwd {:.1f}in  ".format(
         START_ANGLE_DEG, TURN_TO_GOAL_DEG, abs(DRIVE_TO_GOAL_IN)))
 
     problems = setup_problems()
@@ -1166,7 +1321,7 @@ else:
 #      The turn is wrong until this is right.
 #   3. SELFTEST = True. Watch which subsystems work.
 #   4. STEP_MODE = True. Run each move, measure what it actually did.
-#   5. CLAW_REACH_IN: lift up, wrist over, measure back bumper to
+#   5. CLAW_REACH_IN: lift up, wrist over, measure front bumper to
 #      the centre of the held pin.
 #   6. SCORE_LIFT_DEG: raise by hand until the pin clears the goal
 #      rim, read the angle in MEASURE_MODE, add a few degrees.
