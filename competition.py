@@ -67,6 +67,15 @@ claw_grab = DigitalOut(brain.three_wire_port.b)
 # ============================================================
 
 DEADBAND = 5
+# Drive and turn speed follow how far the stick is pushed, in
+# percent of the drive motors' top speed: DRIVE_MIN_PCT with the
+# stick barely off center (17 = about 100 rpm on a 600 rpm drive),
+# DRIVE_MAX_PCT at full stick. DRIVE_CURVE shapes the middle:
+# 1 = straight line, 2 = gentler at the slow end.
+# Keep these the same in driver_control.py.
+DRIVE_MIN_PCT = 17
+DRIVE_MAX_PCT = 100
+DRIVE_CURVE = 2
 TOGGLE_SPEED = 100   # toggle mech, R1 forward / R2 reverse
 
 PIVOT_START_UP = False
@@ -785,19 +794,27 @@ def claw_control():
     grab_btn_prev = grab_btn
 
 
+def drive_speed(stick):
+    # Turns a stick position (-100 to 100) into a drive speed in
+    # percent. Inside the deadband the answer is 0.
+    size = abs(stick)
+    if size < DEADBAND:
+        return 0
+    # 0.0 right at the edge of the deadband, 1.0 at full stick
+    travel = (size - DEADBAND) / (100 - DEADBAND)
+    speed = DRIVE_MIN_PCT + (DRIVE_MAX_PCT - DRIVE_MIN_PCT) * travel ** DRIVE_CURVE
+    if stick < 0:
+        return -speed
+    return speed
+
+
 def drive_control():
-    throttle = controller.axis3.position()
-    steering = controller.axis1.position()
+    throttle = drive_speed(controller.axis3.position())
+    steering = drive_speed(controller.axis1.position())
 
     # forward/backward only - steering is left alone
     if REVERSE_FORWARD:
         throttle = -throttle
-
-    if abs(throttle) < DEADBAND:
-        throttle = 0
-
-    if abs(steering) < DEADBAND:
-        steering = 0
 
     if steering != 0:
         left_power = steering
