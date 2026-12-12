@@ -730,13 +730,22 @@ def turn_degrees(angle, speed=40, timeout_ms=None):
 #  CLAW
 # ============================================================
 
+wrist_raised = False
+
+
+def set_wrist(raised):
+    global wrist_raised
+    wrist_raised = raised
+    claw_pivot.set(raised)
+
+
 def wrist_up():
-    claw_pivot.set(True)
+    set_wrist(True)
     budget(PNEUMATIC_SETTLE_MS)
 
 
 def wrist_down():
-    claw_pivot.set(False)
+    set_wrist(False)
     budget(PNEUMATIC_SETTLE_MS)
 
 
@@ -892,7 +901,7 @@ def autonomous():
     brain.timer.clear()          # the 15 s clock starts here
 
     # Grip the preload, wrist down while driving to keep the load low.
-    claw_pivot.set(False)
+    set_wrist(False)
     if PRELOAD_PIN:
         grip_close()
 
@@ -936,7 +945,7 @@ def autonomous():
         # Arm to the floor DURING the turn, claw still open. Not
         # before: it has to be clear of the goal first.
         step("turn straight + drop")
-        claw_pivot.set(False)
+        set_wrist(False)
         lift_start(0)
         turn_degrees(-TURN_TO_GOAL_DEG, TURN_SPEED_PCT)
 
@@ -1134,7 +1143,7 @@ def measure_mode():
 
     wrist = False
     grip = PRELOAD_PIN
-    claw_pivot.set(wrist)
+    set_wrist(wrist)
     claw_grab.set(grip)
     y_prev = False
     a_prev = False
@@ -1147,7 +1156,7 @@ def measure_mode():
         a = controller.buttonA.pressing()
         if y and not y_prev:
             wrist = not wrist
-            claw_pivot.set(wrist)
+            set_wrist(wrist)
         if a and not a_prev:
             grip = not grip
             claw_grab.set(grip)
@@ -1188,9 +1197,8 @@ def measure_mode():
 # ============================================================
 #  DRIVER CONTROL
 #
-#  Minimal on purpose. This file is a test program; the real driver
-#  code is driver_control.py. This is only here so you can drive the
-#  robot off the field after a run.
+#  Timed Run uses this driver loop after autonomous. Y toggles the
+#  wrist, and holding R1 or R2 spins the Toggle motor.
 # ============================================================
 
 def user_control():
@@ -1198,6 +1206,7 @@ def user_control():
     right_drive.set_stopping(BRAKE)
     lift.set_stopping(HOLD)
     lift_moving = False
+    y_prev = False
 
     while True:
         throttle = controller.axis3.position()
@@ -1214,8 +1223,17 @@ def user_control():
 
         if controller.buttonA.pressing():
             claw_grab.set(False)
-        if controller.buttonY.pressing():
-            claw_pivot.set(False)
+        y_pressed = controller.buttonY.pressing()
+        if y_pressed and not y_prev:
+            set_wrist(not wrist_raised)
+        y_prev = y_pressed
+
+        if controller.buttonR1.pressing():
+            toggle_motor.spin(FORWARD, TOGGLE_SPIN_PCT, PERCENT)
+        elif controller.buttonR2.pressing():
+            toggle_motor.spin(REVERSE, TOGGLE_SPIN_PCT, PERCENT)
+        else:
+            toggle_motor.stop()
 
         if controller.buttonL1.pressing():
             lift.spin(FORWARD, 100, PERCENT)    # full speed for now (was 50)
@@ -1280,7 +1298,7 @@ def show_problems():
 # ============================================================
 
 # Both pistons to a known state the moment the program loads.
-claw_pivot.set(False)
+set_wrist(False)
 claw_grab.set(False)
 
 if MEASURE_MODE:
