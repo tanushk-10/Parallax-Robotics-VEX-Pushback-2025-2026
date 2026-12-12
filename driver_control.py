@@ -102,6 +102,22 @@ claw_grab  = DigitalOut(brain.three_wire_port.b)
 
 # ---- Drivetrain ----
 DEADBAND  = 5       # ignore joystick noise below this percent
+<<<<<<< HEAD
+=======
+# Drive and turn speed follow how far the stick is pushed. All
+# speeds are percent of the drive motors' top speed.
+#   DRIVE_MIN_PCT - speed with the stick barely off center.
+#                   17 = about 100 rpm on a 600 rpm drive.
+#   DRIVE_MAX_PCT - speed with the stick pushed all the way.
+#   DRIVE_CURVE   - the shape in between. 1 = straight line.
+#                   2 = speed builds slowly at first and faster
+#                   near the end of the stick, so the slow end is
+#                   easier to control. Higher = even gentler start.
+# Keep these the same in competition.py.
+DRIVE_MIN_PCT = 17
+DRIVE_MAX_PCT = 100
+DRIVE_CURVE   = 2
+>>>>>>> accc5c30df619968a9e4077f7d264054eeca9efa
 
 # ---- Toggle mech ----
 TOGGLE_SPEED = 100      # R1 forward / R2 reverse
@@ -703,21 +719,48 @@ def claw_control():
 #  Right stick = pivot turn
 #
 #  If steering is being used, it overrides throttle.
+#
+#  Speed is progressive: a small push on the stick is slow, a
+#  full push is top speed. Tune it with DRIVE_MIN_PCT,
+#  DRIVE_MAX_PCT and DRIVE_CURVE at the top.
 # ============================================================
+<<<<<<< HEAD
 def drive_control():
     throttle = controller.axis3.position()
     steering = controller.axis1.position()
+=======
+def drive_speed(stick):
+    # Turns a stick position (-100 to 100) into a drive speed in
+    # percent. Inside the deadband the answer is 0.
+    size = abs(stick)
+    if size < DEADBAND:
+        return 0
+    # 0.0 right at the edge of the deadband, 1.0 at full stick
+    travel = (size - DEADBAND) / (100 - DEADBAND)
+    speed = DRIVE_MIN_PCT + (DRIVE_MAX_PCT - DRIVE_MIN_PCT) * travel ** DRIVE_CURVE
+    if stick < 0:
+        return -speed
+    return speed
+
+
+def drive_control():
+    throttle = drive_speed(controller.axis3.position())
+    steering = drive_speed(controller.axis1.position())
+>>>>>>> accc5c30df619968a9e4077f7d264054eeca9efa
 
     # forward/backward only - steering is left alone
     if REVERSE_FORWARD:
         throttle = -throttle
 
+<<<<<<< HEAD
     # deadband
     if abs(throttle) < DEADBAND:
         throttle = 0
     if abs(steering) < DEADBAND:
         steering = 0
 
+=======
+>>>>>>> accc5c30df619968a9e4077f7d264054eeca9efa
     # pivot turning
     if steering != 0:
         left_power  = steering
