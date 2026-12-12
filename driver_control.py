@@ -158,11 +158,6 @@ LIFT_MAX_DEG  = 135     # only used when USE_MAX_LIMIT is True
 # deciding to give less. DOWN stays on velocity control so the
 # motors actively brake the descent instead of letting it fall.
 UP_VOLTS = 12.0
-# DOWN speed, percent of the motor's top speed. 100 = 600 rpm on
-# blue cartridges, the same as UP. It was 40 (240 rpm), which is
-# why down looked like "200 rpm" next to up. At 100 the arm
-# reaches the bottom stop fast: lower this (try 60-70) if it slams.
-DOWN_PCT = 100
 SLEW_VOLTS_PER_LOOP = 3.0     # 0 -> 12 V in 80 ms, softens the spike
 
 # ---- Lift: position hold ----
@@ -596,7 +591,7 @@ def lift_control():
             # that is re-issued every 20 ms re-captures the position
             # each time and the arm creeps down.
             if mode == "DOWN":
-                lift.spin(REVERSE, DOWN_PCT, PERCENT)
+                lift.spin(REVERSE, 150, RPM)
             elif mode == "HOLD":
                 lift_hold_here()
             else:

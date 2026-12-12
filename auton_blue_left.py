@@ -11,7 +11,7 @@
 #  on the robot drives claw first to the goal and to the next pin.
 #
 #  THE ROUTE
-#    1. spin the Toggle
+#    1. close the claw on the preload, then spin the Toggle
 #    2. forward off the wall
 #    3. turn 90 LEFT, forward to the goal, drop the preloaded pin
 #    4. back the same distance, turn back to straight
@@ -29,8 +29,8 @@
 #    wherever the arm is at the start as the bottom.
 #
 #  HOW TO RUN IT
-#    Press Run. Two second countdown, then it goes. No field control
-#    needed, no button. That is STANDALONE below.
+#    Download this program and select Timed Run on the V5 Controller.
+#    For a bench run with the normal Run button, set STANDALONE = True.
 #
 #  WHICH MODE
 #    SELFTEST  - test each subsystem one at a time (start here)
@@ -49,7 +49,7 @@ import math
 brain = Brain()
 controller = Controller()
 
-BUILD = "blue left v5"
+BUILD = "blue left v7"
 
 
 # ############################################################
@@ -65,15 +65,14 @@ BUILD = "blue left v5"
 #  Search this file for  "FIX ME"  to jump to each one.
 #
 #    [x] 1. SELFTEST           - DONE, drive/turn/lift all work.
-#    [~] 2. TRACK_WIDTH        - trimmed to 11.86, re-check the turn.
+#    [~] 2. TRACK_WIDTH        - trimmed to 7.07, re-check the turn.
 #    [ ] 3. SCORE_LIFT_DEG     - RE-MEASURE. 350 was set with green lift
 #                                cartridges; the lift is on blue now.
 #    [ ] 4. CLAW_REACH_IN      - never measured. Bumper hits goal.
 #    [ ] 5. TOGGLE_SPIN_DIR    - unknown which way rolls it right.
 #    [x] 6. DRIVE_GEAR_RATIO   - DONE, measured 2.137.
-#    [ ] 7. THE LEGS           - v1 over-turned badly. v3 is 4 in,
-#                                a slow 90 LEFT, 9.5 in forward to the
-#                                goal. Not run yet.
+#    [ ] 7. THE LEGS           - 7 in off the wall, a slow
+#                                90 LEFT, and 9.5 in to the goal.
 #    [ ] 8. THE SECOND PIN     - DRIVE_TO_PIN_IN and CARRY_LIFT_DEG
 #                                are guesses. Measure both.
 #    [ ] 9. THE CLOCK          - the lift moves while the robot does,
@@ -109,7 +108,7 @@ STEP_MODE = False      # one move per press of A
 #     new TRACK_WIDTH = old * 360 / (360 + degrees it went PAST)
 # Overshoots (past the start) -> lower it. Stops short -> raise it.
 TURN_TEST = False
-STANDALONE = True      # run on the Run button, no Competition object
+STANDALONE = False     # Timed Run or field control starts autonomous
 
 MEASURE_DISTANCE_IN = 24.0   # how far you push it in MEASURE_MODE
 BENCH_START_DELAY_MS = 2000  # countdown before it moves
@@ -157,11 +156,7 @@ WHEEL_CIRCUMFERENCE = 12.56  # 4 in wheel. A 3.25 in wheel is 10.21
 #
 #       (Front to back is a different constant: see
 #        TURN_CENTER_FROM_BACK_IN below.)
-TRACK_WIDTH = 10.6           # TRIMMED BY TEST, not by tape.
-                             # tape 14.5 -> over-turned ~110 -> 11.86
-                             # 11.86 -> still slightly over -> 11.25
-                             # 11.25 -> still over -> 10.6 (current)
-                             # still over? new = 10.6 * 90 / actual
+TRACK_WIDTH = 7.07           # 10.6 * 90 / 135 from the measured overshoot.
 # The drive motors have BLUE cartridges. This and the four drive
 # Motor(...) lines under DEVICES must both say blue. When they said
 # green, the motors reported a third of the distance they had really
@@ -215,8 +210,8 @@ START_ANGLE_DEG = -45.0
 # THE LEGS, set by hand from the first field run (v1 drove
 # 8 in, was asked for 150 degrees and spun far past it).
 # Each one: a number is used as it stands, None = use the route maths.
-DRIVE_OFF_WALL_IN = 4.0   # forward off the wall. Was 8, halved.
-TURN_DEG = -90.0          # the turn to face the goal. + is RIGHT,
+DRIVE_OFF_WALL_IN = 8.6   # first drive forward off the wall.
+TURN_DEG = -94.0          # the turn to face the goal. + is RIGHT,
                           # - is LEFT. Was +90: the goal is on the left.
                           # The robot turns the opposite way by the
                           # same amount to face straight again.
@@ -323,7 +318,7 @@ LIFT_TIMEOUT_MS = 2500
 
 # ---------------- CLAW ----------------
 
-PRELOAD_PIN = True         # grip closed at boot, on the preloaded pin
+PRELOAD_PIN = True         # close the grip when autonomous starts
 PNEUMATIC_SETTLE_MS = 300  # air takes a moment to move the piston
 
 
@@ -489,6 +484,7 @@ START_SPOT_BAD = (START_X_IN - ROBOT_WIDTH_IN / 2.0 <= WALL_GAP_LEFT_IN
 step_number = 0
 last_turn = ""   # result of the last turn, kept on screen
 bench_run = False
+show_diagnostics = SELFTEST or TURN_TEST or STEP_MODE or BRING_UP
 
 
 # ============================================================
@@ -554,6 +550,8 @@ def lift_position():
 
 
 def status(text):
+    if not show_diagnostics:
+        return
     brain.screen.clear_screen()
     brain.screen.set_cursor(1, 1)
     brain.screen.print(text)
@@ -709,6 +707,9 @@ def turn_degrees(angle, speed=40, timeout_ms=None):
     left_drive.stop()
     right_drive.stop()
 
+    if not show_diagnostics:
+        return
+
     # What the ENCODERS think we turned, and whether the loop
     # finished or timed out. Stored, not just printed, so status()
     # can keep redrawing it - a one-off print is wiped by the next
@@ -827,7 +828,7 @@ def lift_update():
     lift_right.spin_to_position(lift_right.position(DEGREES), DEGREES,
                                 LIFT_HOLD_PCT, PERCENT, wait=False)
 
-    if not arrived:
+    if not arrived and show_diagnostics:
         # On a row status() does not immediately wipe, or a short arm
         # reads as a drive problem.
         brain.screen.set_cursor(10, 1)
@@ -855,36 +856,24 @@ def spin_toggle():
     # Roll the Toggle to our colour, then stop and drive away - it
     # only counts once nothing is touching it <SC4>.
     # Spun by the toggle mech on PORT15.
-    if not toggle_motor.installed():
-        status("NO TOGGLE MOTOR p15")
-        wait(700, MSEC)
+    # Use the same continuous spin command as driver control. Stop
+    # at the encoder target or the timeout, whichever comes first.
+    if not toggle_motor.installed() or out_of_time():
         return
-
-    # A set number of turns on the motor's own encoder. spin_for
-    # slows into the target instead of coasting past it. We watch the
-    # encoder ourselves so a jammed Toggle cannot hang the routine.
     toggle_motor.set_stopping(HOLD)
     toggle_motor.set_max_torque(100, PERCENT)
-    toggle_motor.set_position(0, TURNS)
-    toggle_motor.spin_for(TOGGLE_SPIN_DIR, TOGGLE_TURNS, TURNS,
-                          TOGGLE_SPIN_PCT, PERCENT, wait=False)
+    start_turns = toggle_motor.position(TURNS)
+    toggle_motor.spin(TOGGLE_SPIN_DIR, TOGGLE_SPIN_PCT, PERCENT)
 
     waited = 0
-    turned = 0.0
     while waited < TOGGLE_TIMEOUT_MS and not out_of_time():
-        turned = abs(toggle_motor.position(TURNS))
+        turned = abs(toggle_motor.position(TURNS) - start_turns)
         if turned >= TOGGLE_TURNS - 0.03:
             break
         wait(20, MSEC)
         waited += 20
 
     toggle_motor.stop()
-
-    if turned < TOGGLE_TURNS - 0.03:
-        # Same idea as LIFT SHORT: say so, on a row that stays put.
-        brain.screen.set_cursor(11, 1)
-        brain.screen.print("TOGGLE SHORT {:.2f} of {:.1f}   ".format(
-            turned, TOGGLE_TURNS))
 
 
 # ============================================================
@@ -902,18 +891,19 @@ def autonomous():
 
     brain.timer.clear()          # the 15 s clock starts here
 
+    # Grip the preload, wrist down while driving to keep the load low.
+    claw_pivot.set(False)
+    if PRELOAD_PIN:
+        grip_close()
+
     if START_DELAY_MS > 0:
         status("Starting in {:.0f}s".format(START_DELAY_MS / 1000.0))
         wait(START_DELAY_MS, MSEC)
 
-    # Grip the preload, wrist down while driving to keep the load low.
-    if PRELOAD_PIN:
-        claw_grab.set(True)
-    claw_pivot.set(False)
-
     # The lift is not moved or powered here. It first moves during
     # the first turn.
     lift_zero()
+    lift_to(20.0)
 
     # Toggle first, while the disc is still parked at the bar. The
     # yellow pin already in this quadrant's neutral goal becomes ours
@@ -1291,12 +1281,13 @@ def show_problems():
 
 # Both pistons to a known state the moment the program loads.
 claw_pivot.set(False)
-claw_grab.set(PRELOAD_PIN)
+claw_grab.set(False)
 
 if MEASURE_MODE:
     measure_mode()          # never returns
 elif STANDALONE:
-    show_problems()
+    if show_diagnostics:
+        show_problems()
     countdown(BENCH_START_DELAY_MS)
     if TURN_TEST:
         turn_test()
@@ -1306,8 +1297,10 @@ elif STANDALONE:
         autonomous()
     user_control()
 else:
-    # Real match: the field runs autonomous() then user_control().
-    show_problems()
+    # Timed Run and field control call autonomous() at the start of
+    # the 15-second autonomous period, then hand off to user_control().
+    if show_diagnostics:
+        show_problems()
     competition = Competition(user_control, autonomous)
 
 
@@ -1346,9 +1339,6 @@ else:
 #   <SC8>  the Autonomous Win Point needs seven pins. A one pin auton
 #          cannot get it; this plays for the Bonus.
 #
-#  AT A REAL MATCH: field control runs ONE program for both periods.
-#  Set STANDALONE = False, or better, copy autonomous() and its
-#  helpers into driver_control.py over its empty stub. Carry the
-#  preload grip with it - driver_control.py boots with the grip OPEN
-#  and nobody can close it once the robot is on the field.
+#  Field control and Timed Run both use the Competition callbacks.
+#  This program uses the minimal user_control() above after autonomous.
 # ============================================================
